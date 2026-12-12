@@ -410,6 +410,14 @@ jobs:
             xcrun simctl terminate "$device" "$identifier" || true
           done
 
+      # (with no ROM set the apps never get to the game's task, so it is checked apart: iOS's ucontext only fails)
+      - name: The game's tasks in the Simulator
+        run: |
+          xcrun --sdk iphonesimulator clang -arch arm64 -mios-simulator-version-min=13.0 -O2 -Iruntime/include \
+            tests/tasks/tasks_check.c runtime/src/tasks.c -o build/tasks_check
+          xcrun simctl spawn booted "$PWD/build/tasks_check" | tee build/tasks_check.txt
+          grep -q ", 0 problems" build/tasks_check.txt
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:

@@ -60,8 +60,10 @@ Sebas, 10-12-2026: "quiero que le hagamos el mismo tratamiento de port que el de
       PC) must fit. Only then made faster, as Simpsons' issue 21 (a tile's row at a time, a layer with one scroll a
       tile at a time), with the differential test against the old video.
 - [ ] The tasks on every device: `runtime/src/tasks.c` is tmnt-port's (Windows fibers, its own switch on aarch64
-      and ARM32, ucontext on Apple's systems); the scenarios under qemu-arm (ARM32), and iOS's "A task could not be
-      created" to watch on the simulator.
+      and ARM32, ucontext on macOS); the scenarios under qemu-arm (ARM32).
+- [x] iOS's "A task could not be created" (12-12-2026, a player's report: the game closed as it started, 1.0.0 to
+      1.0.3): iOS's ucontext only fails, so iOS takes the aarch64 switch, as outrunners-port's. `tests/tasks` checks
+      the tasks with no ROM set, and the CI runs it in the Simulator. Not tried on an iPhone or an iPad yet.
 
 ### A1b. The first run in C (the port's runtime, as simpsons-port's: the generic way)
 Sebas, 10-12-2026: "no habiamos hecho un generico para generar los assets?". simpsons-port's is: no converter of

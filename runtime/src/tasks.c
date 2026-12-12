@@ -1,16 +1,19 @@
 /**
  *    Name:        tasks.c
  *    Description: native stacks for the game's tasks (host/tasks.h): fibers on Windows, the registers on the
- *                 task's stack on the Switch and Android (aarch64) and on 32-bit ARM, ucontext elsewhere
- *    Version:     0.1.0
+ *                 task's stack on the Switch, Android and iOS (aarch64) and on 32-bit ARM, ucontext elsewhere
+ *    Version:     0.1.1
  *    Created:     30-11-2026
- *    Modified:    30-11-2026
+ *    Modified:    12-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
  */
 #if defined(__APPLE__) && !defined(_XOPEN_SOURCE)
 #define _XOPEN_SOURCE 600    /* (macOS keeps the ucontext routines behind it, and marks them deprecated) */
+#endif
+#ifdef __APPLE__
+#include <TargetConditionals.h>    /* (TARGET_OS_IPHONE: iOS and its Simulator) */
 #endif
 #include "host/tasks.h"
 
@@ -82,11 +85,14 @@ void host_task_switch(host_task *to)
 	SwitchToFiber(to->fiber);
 }
 
-#elif (defined(__aarch64__) && (defined(__SWITCH__) || defined(__ANDROID__))) || defined(__arm__)
+#elif (defined(__aarch64__) && (defined(__SWITCH__) || defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE))) \
+	|| defined(__arm__)
 
-/* The Switch's C library and Android's have no ucontext (nor musl's), and 32-bit ARM's C libraries none at all:
-   a task's registers are kept on its own stack. What a call keeps for its caller is pushed where the task stops
-   and popped where it goes on; the stack pointer is all the task keeps beside it */
+/* The Switch's C library and Android's have no ucontext (nor musl's), and 32-bit ARM's C libraries none at all.
+   iOS's has their names, so it builds, but there they only fail (ENOTSUP: Apple's libplatform has them for macOS
+   alone), and the game closed as it started (a player's report). So a task's registers are kept on its own stack,
+   as outrunners-port's on iOS. What a call keeps for its caller is pushed where the task stops and popped where it
+   goes on; the stack pointer is all the task keeps beside it */
 #ifdef __aarch64__
 
 /* AAPCS64: x19-x29, the return address x30, d8-d15 */
@@ -95,11 +101,18 @@ void host_task_switch(host_task *to)
 
 void host_switch_stacks(void **from_stack, void *to_stack);
 
+#ifdef __APPLE__
+/* (Mach-O's names: a C function's with an underscore before it, and no symbol types nor sizes) */
+#define SWITCH_STACKS_START ".global _host_switch_stacks\n" "_host_switch_stacks:\n"
+#define SWITCH_STACKS_END ""
+#else
+#define SWITCH_STACKS_START ".global host_switch_stacks\n" ".type host_switch_stacks, %function\n" "host_switch_stacks:\n"
+#define SWITCH_STACKS_END ".size host_switch_stacks, .-host_switch_stacks\n"
+#endif
+
 __asm__(
 	".text\n"
-	".global host_switch_stacks\n"
-	".type host_switch_stacks, %function\n"
-	"host_switch_stacks:\n"
+	SWITCH_STACKS_START
 	"	sub sp, sp, #160\n"
 	"	stp x19, x20, [sp, #0]\n"
 	"	stp x21, x22, [sp, #16]\n"
@@ -126,7 +139,7 @@ __asm__(
 	"	ldp d14, d15, [sp, #144]\n"
 	"	add sp, sp, #160\n"
 	"	ret\n"
-	".size host_switch_stacks, .-host_switch_stacks\n");
+	SWITCH_STACKS_END);
 
 #else
 
