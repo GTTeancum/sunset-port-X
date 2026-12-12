@@ -64,6 +64,12 @@ Sebas, 10-12-2026: "quiero que le hagamos el mismo tratamiento de port que el de
 - [x] iOS's "A task could not be created" (12-12-2026, a player's report: the game closed as it started, 1.0.0 to
       1.0.3): iOS's ucontext only fails, so iOS takes the aarch64 switch, as outrunners-port's. `tests/tasks` checks
       the tasks with no ROM set, and the CI runs it in the Simulator. Not tried on an iPhone or an iPad yet.
+- [x] WIDE's stages with no end (12-12-2026, two players' reports, issues 3 and 4; `console/wide.c`). Stage 5: the rider
+      ran past his place and back for ever once El Greco was down, and at 20:9 El Greco fell for ever past the train.
+      Stage 6: Chief Scalpem's sister never got to him when he fell past the board's edge. Stage 8: the second Gatling
+      gun came in too low, under its platform, and its gate stayed closed, always. Played by a program that follows the
+      camera, every stage in the three widths; 4:3 the same frame by frame. Not tried on a Switch yet.
+- [ ] INVINCIBLE (the Konami code): the rider stays throwing for ever when the dynamite goes off in his hand, in 4:3 too.
 
 ### A1b. The first run in C (the port's runtime, as simpsons-port's: the generic way)
 Sebas, 10-12-2026: "no habiamos hecho un generico para generar los assets?". simpsons-port's is: no converter of

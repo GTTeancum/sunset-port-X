@@ -2,9 +2,9 @@
  *    Name:        wide.c
  *    Description: the console version's WIDE (OPTIONS > VIDEO): the picture wider than the board's 288 columns, the
  *                 stage's map past them, the sprites there and the game's screen edges moved out with them
- *    Version:     0.1.0
+ *    Version:     0.1.1
  *    Created:     10-12-2026
- *    Modified:    10-12-2026
+ *    Modified:    12-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
@@ -60,11 +60,16 @@
 #define SCROLL_REGISTER         0x1C80  /* bits 1 and 4: layers A's and B's rows scrolled on their own */
 #define PROGRAM_END             0x100000u   /* the program's addresses end here */
 #define CANYON_STAGE            5u      /* (layer B's blank tile is another there, as write_blank_tile_entry) */
+#define GATE_STAGE              7u      /* stage 8: the gate a Gatling gun opens, on its way up */
 #define STAGE_FIRST_VIEW        16      /* the map's pixel at the board's column 0 as every stage starts */
 #define TRAIN_STAGE             1u      /* stage 2: its layer B holds only the train, over the ground of layer A */
 #define TRAIN_LAYER             1
 #define TRAIN_GONE_VIEW         (-368)  /* its view once it has left, for the fight: 80 pixels right of the screen */
 #define HAWKEYE_STAGE           1u      /* stage 2 again: its boss fights by the board's edges (board_fight) */
+#define EL_GRECO_STAGE          4u      /* and stage 5's (board_fight) */
+#define EL_GRECO_FROM           0xB90u  /* layer A's progress at the train's end, where its camera stays */
+#define SCALPEM_FROM            0xE48u  /* stage 6's, where its camera stays for CHIEF SCALPEM (board_fight) */
+#define STEP_PLACES             3u      /* scene_step of a stage whose boss is down: the riders run to their places */
 #define HAWKEYE_FROM            0x7100u /* layer A's progress well short of the fight's first spawn, 0x7480 */
 #define SCENE_CARD              2u      /* the game_scene a stage's end goes to, the next one's card in it */
 #define SCENE_OPENING           3u      /* the stage's opening, before SCENE_STAGE */
@@ -627,18 +632,33 @@ static void apply_sides(void)
 static int g_edges_left, g_edges_right;     /* the game's edges past the board's, last frame */
 
 /* HAWKEYE HANK HATFIELD's fight, from well before it to his fall. With WIDE he was seen to stop calling his men and
-   never jump to the right-hand crate, and a fight is not to change with the picture */
+   never jump to the right-hand crate, and a fight is not to change with the picture. EL GRECO's too, on the train's
+   last screen: at 20:9 he jumped past the locomotive's nose, where there is no floor, and shot there he fell for ever
+   and the stage had no end. And CHIEF SCALPEM's: his sister runs in from the board's edge to where he fell, and when
+   that was past it she ran the other way, never got to him and that stage had no end either */
 static bool board_fight(void)
 {
-	return game_scene == SCENE_STAGE && stage_number == HAWKEYE_STAGE && layer_a_progress >= HAWKEYE_FROM
-		&& !boss_defeated;
+	if (game_scene != SCENE_STAGE || boss_defeated)
+		return false;
+	return (stage_number == HAWKEYE_STAGE && layer_a_progress >= HAWKEYE_FROM)
+		|| (stage_number == EL_GRECO_STAGE && layer_a_progress >= EL_GRECO_FROM)
+		|| (stage_number == CANYON_STAGE && layer_a_progress >= SCALPEM_FROM);
 }
 
-/* The game's edges after apply_sides has given it the picture's: in a board_fight the board's own instead, the
-   program's window boxes with them, panned there so that nobody is snapped in. The picture stays as wide */
+/* The boss down and gone, each rider runs by himself to his place on the board's screen (horse_x_tables) and has to
+   stop within 2 pixels of it for the stage to end. At the board's edges he is held, and comes down there; past them
+   he jumped over his place and back for ever (stage 5, after El Greco: a player's report, issue 3) */
+static bool riders_to_places(void)
+{
+	return game_scene == SCENE_STAGE && scene_step >= STEP_PLACES;
+}
+
+/* The game's edges after apply_sides has given it the picture's: in a board_fight, and while the riders run to their
+   places, the board's own instead, the program's window boxes with them, panned there so that nobody is snapped in.
+   The picture stays as wide */
 static void board_fight_edges(void)
 {
-	if (!board_fight())
+	if (!board_fight() && !riders_to_places())
 	{
 		g_edges_left = screen_more_left;
 		g_edges_right = screen_more_right;
@@ -802,6 +822,63 @@ void advance_text_layer_row(uint32_t layer_state, uint32_t *p_colour_a, uint32_t
 	SPRITE_PAIR_SLOT(layer_state)->x = x;
 }
 
+/* ---- the camera's way up ---------------------------------------------------------------------------------------- */
+
+/* A layer's path is a list of keys: the progress each is for and the layer's speeds across and up from there on. For
+   each column of progress the layer goes one across, one up or down, or both, by those speeds' signs */
+#define PATH_KEY_BYTES          14u         /* its progress (2 bytes), its speeds (4 and 4) and commands (4) */
+#define PATH_END                0xFFFFu
+
+/* Stages 6 and 8 climb, zigzag and turn back: what WIDE puts in early there is not just that much further across */
+static bool climbing_stage(void)
+{
+	return stage_number == CANYON_STAGE || stage_number == GATE_STAGE;
+}
+
+static int32_t path_progress(uint8_t layer)
+{
+	return layer == 1u ? (int32_t)AT32(layer_a_progress, -2) : (int32_t)layer_b_progress;
+}
+
+static int sign_of(int32_t speed)
+{
+	return (speed > 0) - (speed < 0);
+}
+
+/* How far a layer goes across and up in its next 'length' of progress, all three in 16.16. False when it stops on
+   that way: a gate or a fight keeps it there, and where it goes on from it is not in the keys */
+static bool path_ahead(uint8_t layer, int32_t length, int32_t *across, int32_t *up)
+{
+	uint32_t key = layer == 1u ? layer_a_camera_keys : layer_b_camera_keys;
+	int32_t speed_x = (int32_t)(layer == 1u ? layer_a_rate_x : layer_b_rate_x);
+	int32_t speed_y = (int32_t)(layer == 1u ? layer_a_rate_y : layer_b_rate_y);
+	int32_t at = path_progress(layer);
+	const int32_t end = at + length;
+
+	*across = *up = 0;
+	while (at < end)
+	{
+		const uint16_t key_at = (uint16_t)mem_read16(key);
+		int32_t next = end;
+
+		if (key_at != PATH_END && (int32_t)((uint32_t)key_at << 16) <= at)
+		{
+			speed_x = (int32_t)mem_read32(key + 2u);
+			speed_y = (int32_t)mem_read32(key + 6u);
+			key += PATH_KEY_BYTES;
+			continue;
+		}
+		if (key_at != PATH_END && (int32_t)((uint32_t)key_at << 16) < end)
+			next = (int32_t)((uint32_t)key_at << 16);
+		if (!speed_x && !speed_y)
+			return false;
+		*across += sign_of(speed_x) * (next - at);
+		*up += sign_of(speed_y) * (next - at);
+		at = next;
+	}
+	return true;
+}
+
 /* Which side a list's entry comes in at as its layer scrolls: 1 the right one, -1 the left one, 0 neither (a screen's
    worth placed where it is). By its x, and by its batch's blocks, all of them from there on out */
 static int entry_side(uint32_t entry)
@@ -841,6 +918,14 @@ static void place_ahead(uint8_t layer, uint32_t *p_colour_a, uint32_t *p_colour_
 		side = entry_side(entry);
 		if (!side || ahead > (side > 0 ? g_right : g_left))
 			return;
+		/* (and one whose way there is not all across) */
+		if (climbing_stage())
+		{
+			int32_t across, up;
+
+			if (!path_ahead(layer, ahead * 0x10000, &across, &up) || up || across != side * ahead * 0x10000)
+				return;
+		}
 		/* (no scroll past its place to correct for: x and y as the list has them) */
 		decode_sprite_pair_entry(0, &x, &y, &cursor, &no_free_slot);
 		if (no_free_slot)
@@ -881,6 +966,8 @@ void place_layer_b_objects(uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t 
 #define WAVE_LOADING            2u          /* there: its wave not read yet */
 #define WAVE_WAITED             0x10u       /* there, WIDE's own (a bit the program leaves alone): kept out of a frame */
 #define WAVE_FROM_LEFT          8u          /* in a wave script's first byte */
+#define WAVE_ON_PATH            8u          /* in a slot's flags while its wave is not read, WIDE's own: path_wave's */
+#define WAVE_ENTRY_X            (SCREEN_RIGHT + 0x20)   /* the x the board puts a spawn list's entry at */
 #define WAVE_WITH_TRAIN         0x20u       /* there and in a slot's flags: it moves with layer B, the others with layer A */
 #define WAVE_STILL_X            0x40u       /* the same: its x does not move */
 #define WAVE_STILL_Y            0x80u       /* the same: its y does not move */
@@ -903,6 +990,52 @@ static int spawn_x(uint32_t data)
 	const unsigned word = (unsigned)LEVEL_SCRIPT_BYTE(data + 3u) << 8 | LEVEL_SCRIPT_BYTE(data + 4u);
 
 	return (int16_t)((uint16_t)((int8_t)(word >> 6) * 2) & 0xFFFCu);
+}
+
+/* What stages 6 and 8 have due past the board's edge, and WIDE takes from the list that much earlier: the progress the
+   board puts it in at and its y there, by slot */
+static struct
+{
+	int32_t due;        /* 16.16, as the next */
+	int32_t y;
+} g_path_waves[WAVE_SLOT_COUNT];
+
+static void keep_path_wave(struct wave_slot *wave, int slot)
+{
+	const int32_t early = (int32_t)wave->x_fixed - (int32_t)FIXED_X(WAVE_ENTRY_X);
+
+	if (early <= 0)
+		return;     /* (due on the board too: where it has it) */
+	g_path_waves[slot].due = path_progress(1u) + early;
+	g_path_waves[slot].y = (int32_t)wave->y_fixed;
+	wave->flags = (uint8_t)((wave->flags | WAVE_ON_PATH) & ~WAVE_ACTIVE);
+}
+
+/* Puts such a wave in as soon as the camera's way to its place is known and comes to it from its own side: where that
+   way takes it, across and up, to the board's place when its progress is there. Otherwise (the camera goes straight up,
+   turns back or stops first) it waits for the board's moment. It went in at the board's height and the side's width
+   further out whatever the way: stage 8's second Gatling gun ended below its platform, out of reach, its gate closed
+   for good (a player's report, issue 4), and stage 6's rocks and men up to 96 rows off */
+static void path_wave(struct wave_slot *wave, int slot)
+{
+	const int32_t early = g_path_waves[slot].due - path_progress(1u);
+	int32_t across = early, up = 0;     /* (past its moment, as far in as the board has it) */
+
+	if (early > 0)
+	{
+		const uint32_t script = wave_script((int16_t)wave->wave_number);
+		const bool from_left = (LEVEL_SCRIPT_BYTE(script) & WAVE_FROM_LEFT) != 0u;
+
+		if (!path_ahead(1u, early, &across, &up) || (from_left ? across >= 0 : across <= 0))
+			return;
+		/* (never under x 0, as allocate_wave_entry says) */
+		if (from_left && WAVE_BOARD_X + across / 0x10000 + (LEVEL_SCRIPT_BYTE(script + 6u) ? spawn_x(script + 5u) : 0)
+			< WAVE_KEPT_IN)
+			return;
+	}
+	wave->x_fixed = (uint32_t)((int32_t)FIXED_X(WAVE_ENTRY_X) + across);
+	wave->y_fixed = (uint32_t)(g_path_waves[slot].y + up);
+	wave->flags = (uint8_t)((wave->flags & ~WAVE_ON_PATH) | WAVE_ACTIVE);
 }
 
 void allocate_wave_entry(uint8_t object_type, uint8_t shift_amount, uint32_t available_space, uint32_t *p_count,
@@ -929,6 +1062,11 @@ void allocate_wave_entry(uint8_t object_type, uint8_t shift_amount, uint32_t ava
 
 		if (!(was_free >> slot & 1u) || !wave->flags)
 			continue;
+		if (climbing_stage() && object_type != WAVE_BACK_LIST)
+		{
+			keep_path_wave(wave, slot);
+			continue;
+		}
 		const uint32_t script = wave_script((int16_t)wave->wave_number);
 
 		if (!(LEVEL_SCRIPT_BYTE(script) & WAVE_FROM_LEFT))
@@ -1013,6 +1151,8 @@ void process_wave_spawn_slots(uint32_t *p_count, uint32_t *p_object_index, uint3
 		uint32_t data = 0;      /* the spawn it may make this frame */
 		bool hold = false;
 
+		if (loading && (wave->flags & WAVE_ON_PATH))
+			path_wave(wave, slot);
 		if (!(wave->flags & WAVE_ACTIVE))
 			continue;
 		const uint32_t script = wave_script((int16_t)wave->wave_number);
