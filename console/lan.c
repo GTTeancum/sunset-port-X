@@ -2,9 +2,9 @@
  *    Name:        lan.c
  *    Description: MULTIPLAYER, the LAN game (console/PLAN.md, 11): the menu's MULTIPLAYER and its pages, its rooms
  *                 through arcade-lan, and its game played in lockstep, every device the same frames from the same start
- *    Version:     0.1.0
+ *    Version:     0.1.1
  *    Created:     10-12-2026
- *    Modified:    10-12-2026
+ *    Modified:    12-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
@@ -31,7 +31,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#define LAN_GAME_VERSION    1          /* the game's datagrams and play: another version's devices are not heard */
+#define LAN_GAME_VERSION    2          /* the game's datagrams and play: another version's devices are not heard (2:
+                                          1.0.4's WIDE plays stages 5, 6 and 8 otherwise) */
 #define LAN_BEACON_PORT     27800      /* (OutRunners' 27720, TMNT's 27740, SegaSonic's 27760, The Simpsons' 27780) */
 #define LAN_DELAY           3          /* frames: a player's controls play 3 frames after they are given */
 #define LAN_BYTES           2          /* a player's input: the stick and buttons (SSRIDERS_* bits), and these: */
