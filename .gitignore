@@ -19,3 +19,15 @@ CLAUDE.md
 # Sebas's own pictures for the icons and the splash, and the CI's kits
 local/
 kits/
+
+# Original Xbox (nxdk local outputs and owner-supplied data)
+*.obj
+*.c.d
+*.cpp.d
+*.xbe
+*.xiso
+*.iso
+*.assets
+/main.exe
+/main.exe.map
+/main.exe.pdb

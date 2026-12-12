@@ -276,6 +276,9 @@ int console_wide_gone_check(char *text, size_t size);
 /* Where the console stands, a line of text (the page, the players, the game's scene) */
 void console_describe(char *text, size_t size);
 
+/* Xbox-only physical menu keys; strip before forwarding to arcade controls. */
+enum { CONSOLE_XBOX_A = 0x40, CONSOLE_XBOX_B = 0x80 };
+
 #ifdef __cplusplus
 }
 #endif

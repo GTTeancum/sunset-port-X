@@ -71,7 +71,10 @@ enum { OPTIONS_CONTROLS, OPTIONS_DIFFICULTY, OPTIONS_LIVES, OPTIONS_CONTINUES, O
 /* CONTROLS: the player, a line a control, AUTO SHOOT, DEFAULTS and BACK */
 enum { CONTROLS_PLAYER_LINE, CONTROLS_FIRST, CONTROLS_AUTO = CONTROLS_FIRST + CONTROLS, CONTROLS_DEFAULTS,
 	CONTROLS_BACK, CONTROLS_ITEMS };
-#ifdef SSRIDERS_HANDHELD
+#if defined(SSRIDERS_XBOX_FIXED_VIDEO)
+enum { VIDEO_FPS, VIDEO_SCREEN, VIDEO_BACK, VIDEO_ITEMS, VIDEO_WINDOW = 100,
+	VIDEO_FULL_SCREEN, VIDEO_PIXELS, VIDEO_INTEGER_SCALE, VIDEO_WIDE, VIDEO_VSYNC };
+#elif defined(SSRIDERS_HANDHELD)
 enum { VIDEO_PIXELS, VIDEO_INTEGER_SCALE, VIDEO_FPS, VIDEO_SCREEN, VIDEO_BACK, VIDEO_ITEMS, VIDEO_WINDOW = 100,
 	VIDEO_FULL_SCREEN, VIDEO_WIDE, VIDEO_VSYNC };
 #else
@@ -737,9 +740,11 @@ static void video_overlay(console_picture *picture)
 	value_line(picture, top, VIDEO_WINDOW, VIDEO_WINDOW, "WINDOW", text);
 	value_line(picture, top, VIDEO_FULL_SCREEN, VIDEO_FULL_SCREEN, "FULL SCREEN", on_off(settings->full_screen));
 #endif
+#ifndef SSRIDERS_XBOX_FIXED_VIDEO
 	value_line(picture, top, VIDEO_PIXELS, VIDEO_PIXELS, "PIXELS", pixels[settings->pixels]);
 	value_line(picture, top, VIDEO_INTEGER_SCALE, VIDEO_INTEGER_SCALE, "INTEGER SCALE",
 		on_off(settings->integer_scale));
+#endif
 #ifndef SSRIDERS_HANDHELD
 	if (settings->wide == WIDE_AUTO)
 		snprintf(text, sizeof(text), "AUTO %s", wide_names[console_wide_in_effect()]);    /* (the screen's shape's) */

@@ -423,6 +423,22 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
 	if (console.page == PAGE_STARTING && game_mode == GAME_MODE_PLAY)
 		game_begins();
 	memcpy(own, pressed, sizeof(own));
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+	for (int player = 0; player < CONSOLE_PLAYERS; player++)
+	{
+		const uint8_t raw = fresh[player];
+		own[player] &= ~(CONSOLE_XBOX_A | CONSOLE_XBOX_B);
+		fresh[player] &= ~(CONSOLE_XBOX_A | CONSOLE_XBOX_B);
+		if (console.page != PAGE_GAME)
+		{
+			/* In gameplay, A keeps its original jump binding. */
+			if (raw & CONSOLE_XBOX_A)
+				fresh[player] = (fresh[player] & ~SSRIDERS_BUTTON2) | SSRIDERS_BUTTON1;
+			if (raw & CONSOLE_XBOX_B)
+				fresh[player] |= SSRIDERS_BUTTON2;
+		}
+	}
+#endif
 	if (console.page == PAGE_GAME || console.page == PAGE_CHOICE)
 		bounty_filter_inputs(own, fresh, &starts);
 	if (console.page == PAGE_GAME)

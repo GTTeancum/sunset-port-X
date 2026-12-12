@@ -58,7 +58,7 @@ typedef struct
 	uint64_t first;
 	uint64_t made;              /* samples made so far */
 	float *taken;               /* the frame's, taken out */
-	size_t taken_count;
+	size_t taken_count, taken_capacity;
 } samples;
 
 static samples g_fm_samples, g_pcm_samples;
@@ -403,16 +403,26 @@ static uint64_t take(samples *source, uint64_t due, uint64_t hash)
 	const uint64_t wanted = due - source->first;
 	const size_t count = (size_t)(wanted < available ? wanted : available) * 2;
 
-	free(source->taken);
-	source->taken = (float *)malloc((count ? count : 1) * sizeof(float));
-	if (!source->taken)
-		out_of_memory();
+	/* Reuse the per-frame scratch storage; sample order is unchanged. */
+	if (!source->taken || count > source->taken_capacity)
+	{
+		source->taken_capacity = count + 256;
+		source->taken = (float *)realloc(source->taken,
+			source->taken_capacity * sizeof(float));
+		if (!source->taken)
+			out_of_memory();
+	}
 	memcpy(source->taken, source->data, count * sizeof(float));
 	source->taken_count = count;
 	memmove(source->data, source->data + count, (source->count - count) * sizeof(float));
 	source->count -= count;
 	source->first += count / 2;
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+	/* The retail frontend never requests diagnostic PCM hashes. */
+	return hash;
+#else
 	return hash_bytes(source->taken, count * sizeof(float), hash);
+#endif
 }
 
 static int16_t to_sample(float value)
@@ -435,8 +445,10 @@ void ssriders_sound_end_frame(uint64_t time)
 	/* the samples that start before the frame's end */
 	hash = take(&g_fm_samples, samples_before(cycle), hash);
 	g_frame_samples_hash = take(&g_pcm_samples, samples_before(cycle), hash);
+#ifndef SSRIDERS_XBOX_FIXED_VIDEO
 	g_source_hashes[0] = hash_bytes(g_fm_samples.taken, g_fm_samples.taken_count * sizeof(float), 0xcbf29ce484222325ull);
 	g_source_hashes[1] = hash_bytes(g_pcm_samples.taken, g_pcm_samples.taken_count * sizeof(float), 0xcbf29ce484222325ull);
+#endif
 
 	/* the mix (tmnt2.cpp's routes to its stereo speaker): the YM2151's two outputs to the left and to the right,
 	   the K053260's two to theirs at 0.7 */
