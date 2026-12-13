@@ -3,7 +3,7 @@
  *    Description: a stage's events as it scrolls: the commands that bring in objects and change its state
  *    Version:     0.1.0
  *    Created:     29-11-2026
- *    Modified:    10-12-2026
+ *    Modified:    12-12-2026
  *    Author:      Sebastian Toyos
  *
  *    Sunset Riders (arcade, Konami 1991): the game's 68000 program decompiled into C by
@@ -1543,7 +1543,7 @@ void spawn_command_stop_screen_shake(void)
    (counted in enemy_group_counts), its flags and its x and y from the level data plus the block's
    origin. Nothing is placed once boss_defeated is set, and when no run is free the region is only
    cleared for a few special object types. */
-void allocate_level_objects(uint8_t level_flags, uint32_t *p_object_index, uint32_t *p_object_type, uint32_t *p_count, uint32_t *p_unused_value, uint32_t *p_unused_data, uint32_t *p_level_data, uint32_t *p_level_data_ptr)
+void CONSOLE_ORIGINAL(allocate_level_objects)(uint8_t level_flags, uint32_t *p_object_index, uint32_t *p_object_type, uint32_t *p_count, uint32_t *p_unused_value, uint32_t *p_unused_data, uint32_t *p_level_data, uint32_t *p_level_data_ptr)
 {
 	uint16_t count = (uint16_t)*p_count;
 	uint8_t free_slots_needed = 0, slot_search_counter = 0;
@@ -3644,7 +3644,7 @@ void advance_wave_counter_and_buffer(void)
 void bump_wave_tick_counter(void)
 {
 	scene_step++;
-	SPRITE_PAIR_SLOT(SPRITE_PAIR_SLOT_ADDRESS(3))->tile_position &= 0xFFu;
+	settings_changed = 0u;
 }
 
 /* Moves to the next scene step and copies the 32 longwords of the block that starts at free_play into
@@ -4601,7 +4601,7 @@ void store_settings_status_and_enable_tile_interrupt(uint8_t priority, uint32_t 
 {
 	if (carry)
 		priority++;
-	SPRITE_PAIR_SLOT(SPRITE_PAIR_SLOT_ADDRESS(3))->y = (SPRITE_PAIR_SLOT(SPRITE_PAIR_SLOT_ADDRESS(3))->y & 0xFFu) | ((priority & 0xFFu) << 8u);
+	settings_write_status = priority;
 	set_interrupt_mask_zero();
 	tile_chip_control |= 4u;
 	io_write8(TILES_603A00, tile_chip_control);

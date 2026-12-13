@@ -1604,7 +1604,7 @@ void compute_scroll_speed(uint32_t *p_x_speed, uint32_t *p_y_speed, uint32_t *p_
    its raw speed in one stage), advances its parallax bands, ramps its scroll speed toward the target
    rate, streams its tile strips and updates its scroll values; with the camera stopped and no push
    scrolling it only updates its shake and vertical scroll. */
-void render_flipped_scroll_layer(uint32_t *p_scroll_accumulator, uint32_t *p_scroll_x_position, uint32_t *p_tile_index, uint32_t *p_x_position, uint32_t *p_row_count, uint32_t *p_scroll_word, uint32_t *p_scroll_y_position, uint32_t *p_sprite_flags, uint32_t *p_tile_value)
+void CONSOLE_ORIGINAL(render_flipped_scroll_layer)(uint32_t *p_scroll_accumulator, uint32_t *p_scroll_x_position, uint32_t *p_tile_index, uint32_t *p_x_position, uint32_t *p_row_count, uint32_t *p_scroll_word, uint32_t *p_scroll_y_position, uint32_t *p_sprite_flags, uint32_t *p_tile_value)
 {
 	uint16_t parallax_divisor = 0, parallax_divisor_copy = 0;
 	uint32_t ignored = 0, rate_delta = 0;

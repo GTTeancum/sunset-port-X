@@ -3,7 +3,7 @@
  *    Description: a sound and text editor left in the program: its scripts, font and entries
  *    Version:     0.1.0
  *    Created:     29-11-2026
- *    Modified:    10-12-2026
+ *    Modified:    12-12-2026
  *    Author:      Sebastian Toyos
  *
  *    Sunset Riders (arcade, Konami 1991): the game's 68000 program decompiled into C by
@@ -872,7 +872,7 @@ void check_settings_changed(void)
 		count = entries_remaining;
 		if (entries_remaining == 0xFFFFu)
 		{
-			SPRITE_PAIR_SLOT(SPRITE_PAIR_SLOT_ADDRESS(3))->tile_position &= 0xFFu;
+			settings_changed = 0u;
 			mode_timer = 0u;
 			game_scene = 0u;
 			scene_timer = 0u;
@@ -880,16 +880,16 @@ void check_settings_changed(void)
 			return;
 		}
 	}
-	if ((uint8_t)(SPRITE_PAIR_SLOT(SPRITE_PAIR_SLOT_ADDRESS(3))->tile_position >> 8u) != 0u)
+	if (settings_changed != 0u)
 	{
-		SPRITE_PAIR_SLOT(SPRITE_PAIR_SLOT_ADDRESS(3))->tile_position &= 0xFFu;
+		settings_changed = 0u;
 		mode_timer = 0u;
 		game_scene = 0u;
 		scene_timer = 0u;
 		scene_step = 0u;
 		return;
 	}
-	SPRITE_PAIR_SLOT(SPRITE_PAIR_SLOT_ADDRESS(3))->tile_position = (SPRITE_PAIR_SLOT(SPRITE_PAIR_SLOT_ADDRESS(3))->tile_position & 0xFFu) | 0xFF00u;
+	settings_changed = 0xFFu;
 	scene_step++;
 	if (test_item_cursor != 6u)
 	{
@@ -1025,7 +1025,7 @@ void copy_edited_settings_to_use(void)
 	scene_step++;
 	value = 0x1963u;
 	enqueue_job_word(value);
-	SPRITE_PAIR_SLOT(SPRITE_PAIR_SLOT_ADDRESS(3))->y = (SPRITE_PAIR_SLOT(SPRITE_PAIR_SLOT_ADDRESS(3))->y & 0xFF00u) | 0x3u;
+	settings_write_wait = 3u;
 	edited_settings_cursor = sound_wave_block_ADDRESS;
 	settings_in_use_cursor = free_play_ADDRESS;
 	count = 0x1Fu;
@@ -1060,7 +1060,7 @@ void queue_settings_check(void)
 
 	if (jobs_pending != 0u)
 		return;
-	SPRITE_PAIR_SLOT(SPRITE_PAIR_SLOT_ADDRESS(3))->y &= 0xFFu;
+	settings_write_status = 0u;
 	scene_step++;
 	jobs_pending = 1u;
 	value = 0x1E00u;
@@ -1077,10 +1077,10 @@ void retry_or_finish_settings_save(void)
 
 	if (jobs_pending != 0u)
 		return;
-	if ((uint8_t)(SPRITE_PAIR_SLOT(SPRITE_PAIR_SLOT_ADDRESS(3))->y >> 8u) != 0u)
+	if (settings_write_status != 0u)
 	{
-		settings_write_remaining = (uint8_t)SPRITE_PAIR_SLOT(SPRITE_PAIR_SLOT_ADDRESS(3))->y;
-		SPRITE_PAIR_SLOT(SPRITE_PAIR_SLOT_ADDRESS(3))->y = (SPRITE_PAIR_SLOT(SPRITE_PAIR_SLOT_ADDRESS(3))->y & 0xFF00u) | (settings_write_remaining - 1u & 0xFFu);
+		settings_write_remaining = settings_write_wait;
+		settings_write_wait = settings_write_remaining - 1u;
 		if (settings_write_remaining == 1u)
 		{
 			value = 0x1F00u;
@@ -1114,7 +1114,7 @@ void leave_page_when_timer_ends(void)
 	{
 		enable_flag = flip_screen;
 		set_screen_flip(enable_flag);
-		SPRITE_PAIR_SLOT(SPRITE_PAIR_SLOT_ADDRESS(3))->tile_position &= 0xFFu;
+		settings_changed = 0u;
 		mode_timer = 0u;
 		game_scene = 0u;
 		scene_timer = 0u;

@@ -5,14 +5,18 @@ dispatch_attract_step     # the console's front end in the attract mode: its pre
 dispatch_game_mode_scene  # QUIT GAME and RESTART end the game inside its own frame, as its bonus stage leaves for the attract
 draw_join_now_text        # no coins at home: PRESS and START in turn where a player's box says JOIN NOW
 resolve_all_sprite_overlaps  # KONAMI CODE's INVINCIBLE: no hit lands on a rider (console/konami.c)
+update_player_state       # INVINCIBLE too: the dynamite that goes off in a rider's hand lets go of him (console/konami.c)
 process_entity_hit        # KONAMI CODE's 1 SHOT KILL: the hit that finds an enemy is its last (console/konami.c)
 update_wave_entity        # 1 SHOT KILL too: the bosses' parts and the others that take their hits here
 calculate_difficulty_rank        # BOUNTY HUNT's LONE RIDER: one player, the game counting four (console/bounty.c)
 set_boss_health_by_player_count  # BOSS RUSH: a boss's parts loaded, the stage's crossing over
 draw_player_status        # LONE RIDER: the others' boxes blank (console/bounty.c)
-check_camera_x_bounds     # WIDE: the animated tiles kept, written and placed as far as the sides show (console/wide.c)
-advance_text_layer_row
-place_layer_a_objects
-place_layer_b_objects
+check_animated_tile_x_bounds     # WIDE: the animated tiles kept, written and placed as far as the sides show (console/wide.c)
+check_animated_tile_y_bounds
+step_animated_tile_script
+place_layer_a_animated_tiles
+place_layer_b_animated_tiles
+render_flipped_scroll_layer # WIDE: what the strips write over the sides put right before the picture is drawn
 allocate_wave_entry         # WIDE: the waves from the left put past the left side (console/wide.c)
 process_wave_spawn_slots    # WIDE: stage 2's spawns wait for room in their object slots
+allocate_level_objects      # WIDE: a boss that empties its run of object slots to get in leaves stage 5's sky

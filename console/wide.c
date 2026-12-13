@@ -2,7 +2,7 @@
  *    Name:        wide.c
  *    Description: the console version's WIDE (OPTIONS > VIDEO): the picture wider than the board's 288 columns, the
  *                 stage's map past them, the sprites there and the game's screen edges moved out with them
- *    Version:     0.1.1
+ *    Version:     0.1.4
  *    Created:     10-12-2026
  *    Modified:    12-12-2026
  *    Author:      Sebastian Toyos
@@ -497,6 +497,49 @@ static bool strip_over(int position, int column)
 	return false;
 }
 
+/* A column of the ring from the map, the rows from 'top' on */
+static void write_column(const wide_map *map, int layer, int column, int top)
+{
+	/* (gone for the fight, the train stands right of the board's screen: no side shows it) */
+	const bool gone = is_train(layer) && map->position - BOARD_MAP_X <= TRAIN_GONE_VIEW;
+
+	for (int row = top; row < top + SIDE_ROWS; row++)
+	{
+		const int place = ring_place(map, column, row);
+		uint8_t colour, code;
+
+		map_cell(map, gone ? -1 : column, row, &colour, &code);    /* (left of the map: blank) */
+		ssriders_board.tile_ram[place] = colour;
+		ssriders_board.tile_ram[CODE_PLACE + place] = code;
+	}
+}
+
+/* The map's columns the picture shows, and those the next one comes to when the layer moves 'moved' pixels more: within
+   the ring's 64 */
+static void shown_columns(const wide_map *map, int layer, int moved, int *first, int *last)
+{
+	const int view = map->position - BOARD_MAP_X;
+
+	*first = floor_divide(view - g_left - g_hidden_left + least(moved, 0), 8);
+	*last = floor_divide(view + SSRIDERS_VIDEO_WIDTH + g_right + g_hidden_right - 1 + (moved > 0 ? moved : 0), 8);
+	/* (rows that scroll on their own read the ring anywhere: all its columns, then. Behind the screen the ones the
+	   game left there, ahead of it where the map has nothing behind yet, as a stage starts) */
+	if (map->looping && rows_scroll(layer))
+	{
+		*first = *last >= RING_TILES_X ? *last - (RING_TILES_X - 1) : least(*first, 0);
+		*last = *first + RING_TILES_X - 1;
+	}
+	/* (those to come give way to the ones in sight: the layer may stay where it is, as a stage starts, and the board's
+	   left column showed the right side's next one till the scroll. mend_sides writes the ones the scroll does get to) */
+	if (*last - *first >= RING_TILES_X)
+	{
+		if (moved > 0)
+			*last = *first + RING_TILES_X - 1;
+		else
+			*first = *last - RING_TILES_X + 1;
+	}
+}
+
 /* The ring's columns outside the board's window, from the map: those not written yet (the others keep what the game
    changes in them: an animation, a thing broken) */
 static void fill_sides(int layer)
@@ -507,11 +550,9 @@ static void fill_sides(int layer)
 	   as far on as it moved in the last one, within the ring's 64) */
 	const int moved = view - g_ring_view[layer] > WIDE_MOST_MOVE || g_ring_view[layer] - view > WIDE_MOST_MOVE ? 0
 		: view - g_ring_view[layer];
-	int first = floor_divide(view - g_left - g_hidden_left + least(moved, 0), 8);
-	int last = floor_divide(view + SSRIDERS_VIDEO_WIDTH + g_right + g_hidden_right - 1 + (moved > 0 ? moved : 0), 8);
 	const int top = map_top(&map);
-	/* (gone for the fight, the train stands right of the board's screen: no side shows it) */
 	const bool gone = is_train(layer) && view <= TRAIN_GONE_VIEW;
+	int first, last;
 
 	g_ring_view[layer] = view;
 	if (!map.drawn)
@@ -521,20 +562,7 @@ static void fill_sides(int layer)
 		g_train_gone = gone;
 		g_ring_dirty[layer] = 3;
 	}
-	/* (rows that scroll on their own read the ring anywhere: all its columns, then. Behind the screen the ones the
-	   game left there, ahead of it where the map has nothing behind yet, as a stage starts) */
-	if (map.looping && rows_scroll(layer))
-	{
-		first = last >= RING_TILES_X ? last - (RING_TILES_X - 1) : least(first, 0);
-		last = first + RING_TILES_X - 1;
-	}
-	if (last - first >= RING_TILES_X)
-	{
-		if (moved > 0)
-			first = last - RING_TILES_X + 1;
-		else
-			last = first + RING_TILES_X - 1;
-	}
+	shown_columns(&map, layer, moved, &first, &last);
 	/* (a map that scrolls up or down has its rows written anew, a whole ring of 64 columns at a time, by the game:
 	   the sides' are written again while it does) */
 	if (map.height != g_ring_height[layer] || top != g_ring_top[layer])
@@ -558,15 +586,30 @@ static void fill_sides(int layer)
 		/* (past the house the game's own strips are blank, written as the scroll comes: the desert again each frame) */
 		if (g_ring_column[layer][slot] == column && !strip_over(map.position, column) && !past_house(column))
 			continue;
-		for (int row = top; row < top + SIDE_ROWS; row++)
-		{
-			const int place = ring_place(&map, column, row);
-			uint8_t colour, code;
+		write_column(&map, layer, column, top);
+		g_ring_column[layer][slot] = column;
+	}
+}
 
-			map_cell(&map, gone ? -1 : column, row, &colour, &code);    /* (left of the map: blank) */
-			ssriders_board.tile_ram[place] = colour;
-			ssriders_board.tile_ram[CODE_PLACE + place] = code;
-		}
+/* The sides' columns that the game's strips have just written over, and those its scroll has just come to, before the
+   picture shows them: fill_sides comes after it */
+static void mend_sides(int layer)
+{
+	const wide_map map = read_map(layer);
+	const int view = map.position - BOARD_MAP_X, top = map_top(&map);
+	int first, last;
+
+	if (!map.drawn)
+		return;
+	shown_columns(&map, layer, 0, &first, &last);
+	for (int column = first; column <= last; column++)
+	{
+		const int slot = (column + RING_FIRST_COLUMN) & (RING_TILES_X - 1);
+
+		if ((column * 8 + 8 > view && column * 8 < view + SSRIDERS_VIDEO_WIDTH)
+			|| (g_ring_column[layer][slot] == column && !strip_over(map.position, column) && !past_house(column)))
+			continue;
+		write_column(&map, layer, column, top);
 		g_ring_column[layer][slot] = column;
 	}
 }
@@ -683,6 +726,9 @@ static void wide_off(void)
 /* The attract's story up to its sunset (the ride into town, the outlaw, the duel, the riders one by one): its scenes
    are pictures wider than the board's, or black past them. From the sunset on, the 4:3 board's: its black bands are
    the fixed layer's 288 columns, and its riders wait past the board's sides */
+static void draw_side_blocks(void);
+static void forget_early_blocks(void);
+
 static bool story_wide(void)
 {
 	return console.page == PAGE_ATTRACT && (uint8_t)mode_step == ATTRACT_STORY && scene_subsubstep < STORY_SUNSET;
@@ -693,6 +739,7 @@ void console_wide_frame(void)
 	const bool menus = g_menus, presentation = g_presentation || story_wide();
 
 	g_menus = g_presentation = false;
+	forget_early_blocks();
 	if (presentation)
 	{
 		/* (all of WIDE's columns, the layers' own: no map's ring to fill, the game's edges and boxes the board's) */
@@ -714,6 +761,7 @@ void console_wide_frame(void)
 			g_ring_dirty[layer] = 3;
 		fill_sides(layer);
 	}
+	draw_side_blocks();
 	apply_sides();
 	board_fight_edges();
 }
@@ -764,9 +812,11 @@ void wide_power_on(void)
 
 /* ---- the stage's animated tiles ----
    The water of stage 7, the wheels of stage 2's train and of stage 5's, the falls: blocks of 4 columns that the
-   program places as the scroll comes to them (a list a layer, into sprite_pair_slots), writes into the ring every few
-   frames and drops once past the board's screen. The four functions of theirs that console/replaced.txt lists keep
-   them, write them and place them as far as the sides show; with no sides they are the program's own. */
+   program places as the scroll comes to them (a list a layer, into animated_tile_slots), writes into the ring every few
+   frames and drops once past the board's screen. The five functions of theirs that console/replaced.txt lists keep
+   them, write them and place them as far as the sides show; with no sides they are the program's own. What the game's
+   strips and fill_sides write in the sides is the map, a block's first picture: the blocks there are put back over it
+   before each picture is drawn (draw_side_blocks, from render_flipped_scroll_layer, replaced for that). */
 
 /* A block's x at the board's column 0, as an object's x */
 #define SLOT_BOARD_X            0x70
@@ -777,49 +827,220 @@ void wide_power_on(void)
 #define SLOT_ENTERS_RIGHT       0x1A0       /* a list entry's x from this on comes in at the right edge */
 #define SLOT_ENTERS_LEFT        0x60        /* and up to this, at the left one */
 #define SLOT_NOT_WRITTEN        0x200u      /* from this x on the program writes no tile */
+#define SLOT_BOTTOM             0x20u       /* nor with a y under this one, or SLOT_ROWS over it: the screen's rows */
+#define SLOT_ROWS               0xE0u
+#define SLOT_HEIGHT_BASE        0xF8        /* a layer's y as a block's is measured from it (calculate_tile_offset) */
+#define SLOT_COUNT              46
+#define SLOT_BYTES              12u
+#define SLOT_TILES              4           /* a block's tiles across and down */
+#define PAST_CELLS              (2 * RING_TILES_X)  /* the cells of the two rows a block goes past the ring's last */
 #define SCROLL_ENTRY_BYTES      0x14u       /* struct scroll_layer_entry, one a layer */
 #define RING_PIXELS             (RING_TILES_X * 8)
 
-uint32_t check_camera_x_bounds(uint32_t camera_record)
-{
-	const uint32_t kept = original_check_camera_x_bounds(camera_record);
-	const int past = (int16_t)(uint16_t)(SPRITE_PAIR_SLOT(camera_record)->x - SLOT_KEPT_FROM);
+/* By slot, the progress the board places its block at, when place_ahead did before it on a way that turns: kept till
+   then wherever it goes, as it comes back. 0 for the others */
+static uint16_t g_block_due[SLOT_COUNT];
 
-	if (kept)
-		return kept;
+static uint32_t block_slot(int slot)
+{
+	return animated_tile_slots_ADDRESS + (uint32_t)slot * SLOT_BYTES;
+}
+
+static uint16_t whole_progress(uint8_t layer)
+{
+	return layer == 1u ? layer_a_progress : (uint16_t)(layer_b_progress >> 16u);
+}
+
+static bool block_early(uint32_t record)
+{
+	const uint32_t slot = (record - animated_tile_slots_ADDRESS) / SLOT_BYTES;
+
+	if (slot >= SLOT_COUNT || !g_block_due[slot])
+		return false;
+	if (whole_progress(ANIMATED_TILE_SLOT(record)->layer) < g_block_due[slot])
+		return true;
+	g_block_due[slot] = 0;
+	return false;
+}
+
+/* (the program empties the slots as a stage starts) */
+static void forget_early_blocks(void)
+{
+	for (int slot = 0; slot < SLOT_COUNT; slot++)
+		if (!ANIMATED_TILE_SLOT(block_slot(slot))->layer)
+			g_block_due[slot] = 0;
+}
+
+uint32_t check_animated_tile_y_bounds(uint32_t record)
+{
+	const uint32_t kept = original_check_animated_tile_y_bounds(record);
+
+	return kept || block_early(record);
+}
+
+uint32_t check_animated_tile_x_bounds(uint32_t record)
+{
+	const uint32_t kept = original_check_animated_tile_x_bounds(record);
+	const int past = (int16_t)(uint16_t)(ANIMATED_TILE_SLOT(record)->x - SLOT_KEPT_FROM);
+
+	if (kept || block_early(record))
+		return 1u;
 	/* (dropped at the board's edge: kept while that side shows any of it) */
 	if (past < 0)
 		return g_left && past >= -(g_left + SLOT_KEPT_FROM - SLOT_BOARD_X + SLOT_PIXELS);
 	return past < SLOT_KEPT_SPAN + g_right;
 }
 
-/* The x a block is written with: its own, but where the sides show it and the program would write nothing (an x from
-   0x200 on, the negative ones among them), the same place of the ring (only an x's low 9 bits place it); and nothing
-   where the ring's columns it would take are the ones the picture shows at its other side */
-static uint16_t slot_written_x(uint8_t layer, uint16_t x)
+/* Where a block is on the screen: its first pixel's column, on a multiple of 32 of the map, at or left of its x */
+static int block_at(uint8_t layer, uint16_t x)
 {
 	const uint32_t entry = scroll_layer_entries_ADDRESS + (layer != 1u ? SCROLL_ENTRY_BYTES : 0u);
 	const int layer_x = (int)mem_read16(SCROLL_LAYER_ENTRY(entry)->x_position_place);
-	/* its first pixel on the screen: the ring's block starts at or left of its x */
-	const int at = (int16_t)x - SLOT_BOARD_X - ((x + layer_x - 0x160) & (SLOT_PIXELS - 1));
-	const int from = -g_left, to = SSRIDERS_VIDEO_WIDTH + g_right;
 
-	if (at + SLOT_PIXELS > 0 && at < SSRIDERS_VIDEO_WIDTH)
-		return x;       /* (on the board's screen) */
-	if (at + SLOT_PIXELS > from + RING_PIXELS || at < to - RING_PIXELS)
-		return SLOT_NOT_WRITTEN;
-	if (at + SLOT_PIXELS > from && at < to)
-		return (uint16_t)(x & (RING_PIXELS - 1));
-	return x;
+	return (int16_t)x - SLOT_BOARD_X - ((x + layer_x - 0x160) & (SLOT_PIXELS - 1));
 }
 
-void advance_text_layer_row(uint32_t layer_state, uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_row_offset, uint32_t *p_source_table)
+/* The program's own. It copies a block's four rows one after the other from its place and never goes round the ring: of a
+   block at its last two rows, the other two of layer A's went into layer B's first ones (stage 6's blocks: pieces of
+   them in its sky, and their own lower halves still) and of layer B's past its map. While the program writes, the two
+   rows past the ring's last are its first two (no block starts there: at RING_FIRST_ROW, and each four from it) */
+static void write_block(uint32_t record, uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_layer_entry_offset, uint32_t *p_metatile_table)
 {
-	const uint16_t x = SPRITE_PAIR_SLOT(layer_state)->x;
+	const int ring = ANIMATED_TILE_SLOT(record)->layer != 1u;
+	uint8_t kept[2][PAST_CELLS];
 
-	SPRITE_PAIR_SLOT(layer_state)->x = slot_written_x(SPRITE_PAIR_SLOT(layer_state)->layer, x);
-	original_advance_text_layer_row(layer_state, p_colour_a, p_colour_b, p_row_offset, p_source_table);
-	SPRITE_PAIR_SLOT(layer_state)->x = x;
+	for (int part = 0; part < 2; part++)
+	{
+		uint8_t *const rows = &ssriders_board.tile_ram[part * CODE_PLACE + (1 + ring) * MAP_PLACE];
+
+		memcpy(kept[part], rows + MAP_PLACE, PAST_CELLS);
+		memcpy(rows + MAP_PLACE, rows, PAST_CELLS);
+	}
+	original_step_animated_tile_script(record, p_flags_or_x, p_delay_or_y, p_layer_entry_offset, p_metatile_table);
+	for (int part = 0; part < 2; part++)
+	{
+		uint8_t *const rows = &ssriders_board.tile_ram[part * CODE_PLACE + (1 + ring) * MAP_PLACE];
+
+		memcpy(rows, rows + MAP_PLACE, PAST_CELLS);
+		memcpy(rows + MAP_PLACE, kept[part], PAST_CELLS);
+	}
+}
+
+/* The ring's columns are the picture's, each once: of a block in part past the picture's edge, or of one at the board's
+   edge where that side shows nothing, the program would write the columns out of sight over the ones at the other
+   side. They are put back */
+void step_animated_tile_script(uint32_t record, uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_layer_entry_offset, uint32_t *p_metatile_table)
+{
+	const uint16_t x = ANIMATED_TILE_SLOT(record)->x;
+	const uint8_t layer = ANIMATED_TILE_SLOT(record)->layer;
+	const int ring = layer != 1u, at = block_at(layer, x);
+	uint8_t kept[SLOT_TILES][RING_TILES_Y][2];
+	int others[SLOT_TILES], count = 0;
+
+	if (!(g_left || g_right))
+	{
+		original_step_animated_tile_script(record, p_flags_or_x, p_delay_or_y, p_layer_entry_offset, p_metatile_table);
+		return;
+	}
+	if (at >= 0 && at + SLOT_PIXELS <= SSRIDERS_VIDEO_WIDTH)
+	{
+		write_block(record, p_flags_or_x, p_delay_or_y, p_layer_entry_offset, p_metatile_table);
+		return;
+	}
+	if (at + SLOT_PIXELS <= -g_left || at >= SSRIDERS_VIDEO_WIDTH + g_right)
+		ANIMATED_TILE_SLOT(record)->x = SLOT_NOT_WRITTEN;    /* (out of sight: its script goes on) */
+	else
+	{
+		/* (an x from 0x200 on, the negative ones among them, is not written: the same place of the ring, as only its
+		   low 9 bits place it) */
+		const wide_map map = read_map(ring);
+		const int first = floor_divide(map.position - BOARD_MAP_X + at, 8);
+
+		ANIMATED_TILE_SLOT(record)->x = (uint16_t)(x & (RING_PIXELS - 1));
+		for (int column = first; column < first + SLOT_TILES; column++)
+		{
+			const int slot = (column + RING_FIRST_COLUMN) & (RING_TILES_X - 1);
+
+			if (g_ring_column[ring][slot] == column)
+				continue;
+			for (int row = 0; row < RING_TILES_Y; row++)
+			{
+				const int place = (1 + ring) * MAP_PLACE + row * RING_TILES_X + slot;
+
+				kept[count][row][0] = ssriders_board.tile_ram[place];
+				kept[count][row][1] = ssriders_board.tile_ram[CODE_PLACE + place];
+			}
+			others[count++] = slot;
+		}
+	}
+	write_block(record, p_flags_or_x, p_delay_or_y, p_layer_entry_offset, p_metatile_table);
+	ANIMATED_TILE_SLOT(record)->x = x;
+	for (int other = 0; other < count; other++)
+		for (int row = 0; row < RING_TILES_Y; row++)
+		{
+			const int place = (1 + ring) * MAP_PLACE + row * RING_TILES_X + others[other];
+
+			ssriders_board.tile_ram[place] = kept[other][row][0];
+			ssriders_board.tile_ram[CODE_PLACE + place] = kept[other][row][1];
+		}
+}
+
+/* The blocks in the sides again, each as its script last wrote it: the game's strips write the map over those that went
+   in before them, fill_sides over those in the columns of its strips and while the layer scrolls up or down, and they
+   stayed still till their next step, or for good */
+static void draw_side_blocks(void)
+{
+	const wide_map maps[WIDE_LAYERS] = { read_map(0), read_map(1) };
+
+	for (int number = 0; number < SLOT_COUNT; number++)
+	{
+		const struct animated_tile_slot *const block = ANIMATED_TILE_SLOT(block_slot(number));
+		const int layer = block->layer != 1u;
+		const wide_map *const map = &maps[layer];
+		const int view = map->position - BOARD_MAP_X;
+		uint32_t tiles;
+		int at, first, ring_row;
+
+		if (!block->layer || !map->drawn || (uint16_t)(block->y - SLOT_BOTTOM) >= SLOT_ROWS)
+			continue;
+		at = block_at(block->layer, block->x);
+		if (at >= 0 && at + SLOT_PIXELS <= SSRIDERS_VIDEO_WIDTH)
+			continue;
+		first = floor_divide(view + at, 8);
+		/* (its script's last word: the block of the stage's it shows) */
+		tiles = map->blocks + (uint32_t)(int32_t)(int16_t)(uint16_t)(mem_read16(block->script_pointer - 2u) << 5);
+		ring_row = (((uint8_t)~block->y - (map->height - SLOT_HEIGHT_BASE)) & 0xFF) / SLOT_PIXELS * SLOT_TILES
+			+ RING_FIRST_ROW;
+		for (int column = first; column < first + SLOT_TILES; column++)
+		{
+			const int slot = (column + RING_FIRST_COLUMN) & (RING_TILES_X - 1);
+
+			if (g_ring_column[layer][slot] != column || (column * 8 + 8 > view && column * 8 < view + SSRIDERS_VIDEO_WIDTH))
+				continue;
+			for (int row = 0; row < SLOT_TILES; row++)
+			{
+				const int place = map->tile_map * MAP_PLACE + ((ring_row + row) & (RING_TILES_Y - 1)) * RING_TILES_X + slot;
+				const uint32_t tile = tiles + (uint32_t)(row * SLOT_TILES + column - first) * 2u;
+
+				ssriders_board.tile_ram[place] = mem_read8(tile);
+				ssriders_board.tile_ram[CODE_PLACE + place] = mem_read8(tile + 1u);
+			}
+		}
+	}
+}
+
+/* Both layers' strips, the last of the frame: the next picture is drawn before console_wide_frame runs again */
+void render_flipped_scroll_layer(uint32_t *p_scroll_accumulator, uint32_t *p_scroll_x_position, uint32_t *p_tile_index,
+	uint32_t *p_x_position, uint32_t *p_row_count, uint32_t *p_scroll_word, uint32_t *p_scroll_y_position,
+	uint32_t *p_sprite_flags, uint32_t *p_tile_value)
+{
+	original_render_flipped_scroll_layer(p_scroll_accumulator, p_scroll_x_position, p_tile_index, p_x_position,
+		p_row_count, p_scroll_word, p_scroll_y_position, p_sprite_flags, p_tile_value);
+	if (!(g_left || g_right) || screen_building)
+		return;
+	for (int layer = 0; layer < WIDE_LAYERS; layer++)
+		mend_sides(layer);
+	draw_side_blocks();
 }
 
 /* ---- the camera's way up ---------------------------------------------------------------------------------------- */
@@ -885,71 +1106,105 @@ static int entry_side(uint32_t entry)
 {
 	const int x = (int16_t)mem_read16(entry + 2u);
 	const int side = x >= SLOT_ENTERS_RIGHT ? 1 : x <= SLOT_ENTERS_LEFT ? -1 : 0;
-	const uint32_t batch = layer_b_sprite_pair_templates_ADDRESS + (uint32_t)(int16_t)mem_read16(entry + 6u);
-	const int blocks = SPRITE_PAIR_BATCH(batch)->entries_less_one + 1;
+	const uint32_t batch = animated_tile_batches_ADDRESS + (uint32_t)(int16_t)mem_read16(entry + 6u);
+	const int blocks = ANIMATED_TILE_BATCH(batch)->blocks_less_one + 1;
 
 	/* (a block is three words: its x from the entry's, its y from it and its script) */
 	for (int block = 0; side && block < blocks; block++)
-		if ((int16_t)SPRITE_PAIR_BATCH(batch + 2u + 6u * (uint32_t)block)->entries_less_one * side < 0)
+		if ((int16_t)ANIMATED_TILE_BLOCK(batch + 2u + 6u * (uint32_t)block)->x_offset * side < 0)
 			return 0;
 	return side;
 }
 
-/* Places a layer's entries still ahead that the sides already show: each as the program places it when its progress
-   gets there, that much further out */
-static void place_ahead(uint8_t layer, uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_flags, uint32_t *p_source_table)
+/* Whether the picture shows any of the blocks of the entry's batch, 'x' and 'y' its place now */
+static bool batch_in_sight(uint32_t entry, uint8_t layer, int x, int y)
 {
-	const uint32_t scrolled_y = layer == 1u ? (uint32_t)layer_a_speed_y : layer_b_speed_y;
+	const uint32_t batch = animated_tile_batches_ADDRESS + (uint32_t)(int16_t)mem_read16(entry + 6u);
+	const int blocks = ANIMATED_TILE_BATCH(batch)->blocks_less_one + 1;
 
+	for (int block = 0; block < blocks; block++)
+	{
+		const uint32_t place = batch + 2u + 6u * (uint32_t)block;
+		const int at = block_at(layer, (uint16_t)(x + (int16_t)mem_read16(place)));
+
+		if (at + SLOT_PIXELS > -g_left && at < SSRIDERS_VIDEO_WIDTH + g_right
+			&& (uint16_t)(y + (int16_t)mem_read16(place + 2u) - (int)SLOT_BOTTOM) < SLOT_ROWS)
+			return true;
+	}
+	return false;
+}
+
+/* Where the layer goes till the entry's progress gives, its place is so much further out now. False while no side shows
+   it yet. Off the climbs it is all across: the entries of a side, as that side shows them */
+static bool entry_ahead(uint32_t entry, uint8_t layer, int ahead, int *across, int *up)
+{
+	const int side = entry_side(entry);
+
+	*across = side * ahead;
+	*up = 0;
+	if (climbing_stage())
+	{
+		const uint32_t layer_x = layer == 1u ? (uint32_t)layer_a_x : (uint32_t)layer_b_x;
+		const uint32_t layer_y = layer == 1u ? (uint32_t)layer_a_y : (uint32_t)layer_b_y;
+		int32_t way_x, way_y;
+
+		if (!path_ahead(layer, (int32_t)((uint32_t)mem_read16(entry) << 16) - path_progress(layer), &way_x, &way_y))
+			return false;
+		*across = ((int32_t)(layer_x + (uint32_t)way_x) >> 16) - ((int32_t)layer_x >> 16);
+		*up = ((int32_t)(layer_y + (uint32_t)way_y) >> 16) - ((int32_t)layer_y >> 16);
+		return batch_in_sight(entry, layer, (int16_t)mem_read16(entry + 2u) + *across, (int16_t)mem_read16(entry + 4u) + *up);
+	}
 	/* (a layer that scrolls up or down: its progress may not be across) */
-	if ((scrolled_y >> 16u) != 0u)
-		return;
+	if (((layer == 1u ? (uint32_t)layer_a_speed_y : layer_b_speed_y) >> 16u) != 0u)
+		return false;
+	return side && ahead <= (side > 0 ? g_right : g_left);
+}
+
+/* Places a layer's entries still ahead that the sides already show: each as the program places it when its progress
+   gets there, that much further out. Stages 6 and 8 climb, zigzag and turn back, and their sides show a fall long
+   before the board gets to it, on another leg of the way: it is kept from then on (g_block_due) */
+static void place_ahead(uint8_t layer, uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_layer, uint32_t *p_metatile_table)
+{
 	for (;;)
 	{
-		const uint32_t entry = layer == 1u ? layer_a_object_list : layer_b_object_list;
-		const uint16_t progress = layer == 1u ? layer_a_progress : (uint16_t)(layer_b_progress >> 16u);
+		const uint32_t entry = layer == 1u ? layer_a_animated_tile_list : layer_b_animated_tile_list;
 		const uint16_t position = (uint16_t)mem_read16(entry);
-		const int ahead = position - progress;
+		const int ahead = position - whole_progress(layer);
 		uint32_t cursor = entry + 2u, x = 0, y = 0, no_free_slot = 0;
-		int side;
+		bool taken[SLOT_COUNT];
+		int across, up;
 
-		if (position == 0xFFFFu || ahead <= 0 || !(g_left || g_right))
+		if (position == 0xFFFFu || ahead <= 0 || !(g_left || g_right) || !entry_ahead(entry, layer, ahead, &across, &up))
 			return;
-		side = entry_side(entry);
-		if (!side || ahead > (side > 0 ? g_right : g_left))
-			return;
-		/* (and one whose way there is not all across) */
-		if (climbing_stage())
-		{
-			int32_t across, up;
-
-			if (!path_ahead(layer, ahead * 0x10000, &across, &up) || up || across != side * ahead * 0x10000)
-				return;
-		}
 		/* (no scroll past its place to correct for: x and y as the list has them) */
-		decode_sprite_pair_entry(0, &x, &y, &cursor, &no_free_slot);
+		read_animated_tile_entry(0, &x, &y, &cursor, &no_free_slot);
 		if (no_free_slot)
 			return;
 		if (layer == 1u)
-			layer_a_object_list = cursor;
+			layer_a_animated_tile_list = cursor;
 		else
-			layer_b_object_list = cursor;
-		*p_flags = layer;
-		draw_sprite_batch(layer, (uint16_t)((int)x + side * ahead), (uint16_t)y, script_arguments, p_colour_a, p_colour_b,
-			p_source_table);
+			layer_b_animated_tile_list = cursor;
+		*p_layer = layer;
+		for (int slot = 0; slot < SLOT_COUNT; slot++)
+			taken[slot] = ANIMATED_TILE_SLOT(block_slot(slot))->layer != 0u;
+		start_animated_tile_batch(layer, (uint16_t)((int)x + across), (uint16_t)((int)y + up), script_arguments, p_flags_or_x, p_delay_or_y,
+			p_metatile_table);
+		for (int slot = 0; climbing_stage() && slot < SLOT_COUNT; slot++)
+			if (!taken[slot] && ANIMATED_TILE_SLOT(block_slot(slot))->layer)
+				g_block_due[slot] = position;
 	}
 }
 
-void place_layer_a_objects(uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_flags, uint32_t *p_source_table)
+void place_layer_a_animated_tiles(uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_layer, uint32_t *p_metatile_table)
 {
-	original_place_layer_a_objects(p_colour_a, p_colour_b, p_flags, p_source_table);
-	place_ahead(1u, p_colour_a, p_colour_b, p_flags, p_source_table);
+	original_place_layer_a_animated_tiles(p_flags_or_x, p_delay_or_y, p_layer, p_metatile_table);
+	place_ahead(1u, p_flags_or_x, p_delay_or_y, p_layer, p_metatile_table);
 }
 
-void place_layer_b_objects(uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_flags, uint32_t *p_source_table)
+void place_layer_b_animated_tiles(uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_layer, uint32_t *p_metatile_table)
 {
-	original_place_layer_b_objects(p_colour_a, p_colour_b, p_flags, p_source_table);
-	place_ahead(2u, p_colour_a, p_colour_b, p_flags, p_source_table);
+	original_place_layer_b_animated_tiles(p_flags_or_x, p_delay_or_y, p_layer, p_metatile_table);
+	place_ahead(2u, p_flags_or_x, p_delay_or_y, p_layer, p_metatile_table);
 }
 
 /* ---- the waves from the left ------------------------------------------------------------------------------------ */
@@ -976,6 +1231,8 @@ void place_layer_b_objects(uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t 
 #define WAVE_TAKEN_BACK         0x160       /* what the program then takes from such a slot's x */
 #define WAVE_BOARD_X            0x50        /* the x such a slot is then left at on the board */
 #define OBJECT_BYTES            0x80u
+#define SKY_KIND_A              0x1Bu       /* the sky's four sprites round the board's 512 pixels (dispatch_type_21_variant_a) */
+#define SKY_KIND_B              0x1Cu       /* the same, moving with layer B: stage 5's (dispatch_type_21_variant_b) */
 
 /* A wave's script: its flags, object type, spawns (2 bytes) and first delay, then each spawn: the run of object slots
    it goes to, its kind, a byte, and its x past the slot's (2 bytes) */
@@ -1070,7 +1327,13 @@ void allocate_wave_entry(uint8_t object_type, uint8_t shift_amount, uint32_t ava
 		const uint32_t script = wave_script((int16_t)wave->wave_number);
 
 		if (!(LEVEL_SCRIPT_BYTE(script) & WAVE_FROM_LEFT))
+		{
+			/* (one the scroll does not bring, stage 2's cacti: past the right side however near its moment is. At the
+			   stage's start it is nearer than what that side shows, and they came up inside the picture) */
+			if ((LEVEL_SCRIPT_BYTE(script) & WAVE_STILL_X) && (int16_t)wave->x < WAVE_ENTRY_X + screen_more_right)
+				wave->x = (uint16_t)(WAVE_ENTRY_X + screen_more_right);
 			continue;
+		}
 		/* (both sides further back, past the left side's edge, but never under x 0. The boxes the objects live in stop at
 		   x 0 however wide the sides: off the train, what the board puts in at WAVE_KEPT_IN or more goes back no
 		   further than that, as the ground may run a few columns before it is in: stage 2's kind 37, which falls from
@@ -1110,6 +1373,58 @@ static bool spawn_takes_room(uint32_t data, uint64_t *taken)
 		}
 	}
 	return false;
+}
+
+/* Whether a boss's kind empties its run to get in when it finds no room there (allocate_level_objects): Dark Horse
+   (1D), El Greco (2C), Chief Scalpem (BF) and Sir Richard Rose (B5) */
+static bool empties_its_run(uint8_t kind)
+{
+	return kind == 0x1Du || kind == 0x2Cu || kind == 0xB5u || kind == 0xBFu;
+}
+
+/* Whether 'parts' object slots in a row are free in the run 'run' */
+static bool room_in_run(unsigned run, int parts)
+{
+	int in_a_row = 0;
+
+	for (uint32_t at = object_slot_run_starts[run * 2u]; at < object_slot_run_ends[run * 2u]; at += OBJECT_BYTES)
+	{
+		in_a_row = OBJECT(at)->flags & 1u ? 0 : in_a_row + 1;
+		if (in_a_row >= parts)
+			return true;
+	}
+	return false;
+}
+
+/* WIDE has more in the object slots at once (process_wave_spawn_slots). A boss that finds no room in its run empties it
+   all to get in, and in stage 5 the sky went with it: El Greco's train found its run full where 4:3 finds room, and the
+   sky was black from then to the stage's end. In WIDE the run is emptied first as the program would, the same fields,
+   but for the sky; the program then finds its room beside it (one with none still empties it all, as the board does) */
+void allocate_level_objects(uint8_t level_flags, uint32_t *p_object_index, uint32_t *p_object_type, uint32_t *p_count,
+	uint32_t *p_unused_value, uint32_t *p_unused_data, uint32_t *p_level_data, uint32_t *p_level_data_ptr)
+{
+	const uint8_t kind = (uint8_t)probe_y_0_15;     /* the spawn's, as both callers leave it */
+	const unsigned run = level_flags & 0x0Fu;
+
+	if ((screen_more_left || screen_more_right) && !boss_defeated && empties_its_run(kind)
+		&& !room_in_run(run, PART_COUNT(object_part_counts_ADDRESS + (int8_t)kind)))
+		for (uint32_t at = object_slot_run_starts[run * 2u]; at < object_slot_run_ends[run * 2u]; at += OBJECT_BYTES)
+		{
+			struct object *const object = OBJECT(at);
+
+			if ((object->flags & 1u) && (object->kind == SKY_KIND_A || object->kind == SKY_KIND_B))
+				continue;
+			object->flags = 0u;
+			object->contact_mask = 0u;
+			object->sprite_control = 0u;
+			object->draw_order = 0u;
+			object->frame_extra = 0u;
+			object->sprite_code = 0u;
+			object->start_health = 0u;
+			object->rest_y = 0u;
+		}
+	original_allocate_level_objects(level_flags, p_object_index, p_object_type, p_count, p_unused_value, p_unused_data,
+		p_level_data, p_level_data_ptr);
 }
 
 /* A wave of one spawn: a piece of the train, a barrel, something falling. One of several is left as the board has it: a spawn of

@@ -3,7 +3,7 @@
  *    Description: prototypes of the game's functions and the addresses of the code it holds as values
  *    Version:     0.1.0
  *    Created:     29-11-2026
- *    Modified:    10-12-2026
+ *    Modified:    12-12-2026
  *    Author:      Sebastian Toyos
  *
  *    Sunset Riders (arcade, Konami 1991): the game's 68000 program decompiled into C by
@@ -1169,6 +1169,7 @@ void handle_facing_interrupt(uint32_t object);
 void tick_facing_frame(uint32_t object);
 void advance_step_set_action_time(uint32_t object);
 void update_player_state(uint32_t *p_scroll_position, uint32_t *p_player_flags, uint32_t *p_count, uint32_t *p_sprite_attributes, uint32_t *p_extra_data, uint32_t *p_sprite_flags, uint32_t *p_count_3, uint32_t *p_player, uint32_t *p_source_data, uint32_t *p_source_data_2, uint32_t *p_sound_data, uint32_t *p_carry);
+void CONSOLE_ORIGINAL(update_player_state)(uint32_t *p_scroll_position, uint32_t *p_player_flags, uint32_t *p_count, uint32_t *p_sprite_attributes, uint32_t *p_extra_data, uint32_t *p_sprite_flags, uint32_t *p_count_3, uint32_t *p_player, uint32_t *p_source_data, uint32_t *p_source_data_2, uint32_t *p_sound_data, uint32_t *p_carry);
 void spawn_or_clear_player_group(uint32_t player, uint32_t *p_count_2, uint32_t *p_sprite_index, uint32_t *p_count, uint32_t *p_count_3, uint32_t *p_active_flag, uint32_t *p_source_data, uint32_t *p_object_slot, uint32_t *p_source_data_2, uint32_t *p_carry_result, uint32_t *p_carry);
 void update_object_screen_x_clamped(uint32_t object, uint32_t *p_sprite_flags, uint32_t *p_screen_x, uint32_t *p_sprite_data, uint32_t *p_speed_offset, uint32_t *p_new_screen_x, uint32_t *p_sprite_y_low, uint32_t *p_sprite_y_high, uint32_t *p_linked_object, uint32_t *p_carry);
 void move_object_y_within_limit(uint32_t object, uint32_t *p_x_offset, uint32_t *p_new_screen_x, uint32_t *p_carry);
@@ -4136,6 +4137,7 @@ void spawn_command_halt_timed_spawns(void);
 void spawn_command_start_screen_shake(void);
 void spawn_command_stop_screen_shake(void);
 void allocate_level_objects(uint8_t level_flags, uint32_t *p_object_index, uint32_t *p_object_type, uint32_t *p_count, uint32_t *p_unused_value, uint32_t *p_unused_data, uint32_t *p_level_data, uint32_t *p_level_data_ptr);
+void CONSOLE_ORIGINAL(allocate_level_objects)(uint8_t level_flags, uint32_t *p_object_index, uint32_t *p_object_type, uint32_t *p_count, uint32_t *p_unused_value, uint32_t *p_unused_data, uint32_t *p_level_data, uint32_t *p_level_data_ptr);
 void read_level_object_block_header(uint32_t *p_object_index, uint32_t *p_level_flags, uint32_t *p_count, uint32_t *p_unused_data, uint32_t *p_unused_value, uint32_t *p_level_data_ptr);
 void reset_stage_object_counters(void);
 void process_timed_spawns(uint32_t *p_level_data_ptr, uint32_t *p_level_flags, uint32_t *p_count, uint32_t *p_spawn_timer, uint32_t *p_spawn_flags, uint32_t *p_spawn_table_ptr);
@@ -4364,13 +4366,14 @@ void update_stage_scroll_sprite(uint32_t object, uint32_t *p_speed_flags, uint32
 void fetch_scroll_layer_line(uint32_t scroll_object, uint32_t *p_scroll_flags, uint32_t *p_map_base, uint32_t *p_tile_index, uint32_t *p_scroll_offset, uint32_t *p_tile_data, uint32_t *p_tile_data_table, uint32_t *p_tile_pattern_table);
 void fetch_scroll_line_with_speed(uint32_t scroll_object, uint32_t *p_scroll_flags, uint32_t *p_map_base, uint32_t *p_tile_index, uint32_t *p_tile_line, uint32_t *p_tile_position, uint32_t *p_tile_data_table, uint32_t *p_tile_pattern_table);
 void set_object_terrain_flags_by_kind(uint8_t state_and_flags, uint16_t animation_value, uint32_t object);
-void scroll_camera_layer_rows(uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_row_offset, uint32_t *p_source_table);
-uint32_t check_camera_x_bounds(uint32_t camera_record);
-uint32_t CONSOLE_ORIGINAL(check_camera_x_bounds)(uint32_t camera_record);
-uint32_t check_camera_y_bounds(uint32_t camera_record);
-void advance_text_layer_row(uint32_t layer_state, uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_row_offset, uint32_t *p_source_table);
-void CONSOLE_ORIGINAL(advance_text_layer_row)(uint32_t layer_state, uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_row_offset, uint32_t *p_source_table);
-void update_camera_position(uint32_t camera_record);
+void update_animated_tiles(uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_layer_entry_offset, uint32_t *p_metatile_table);
+uint32_t check_animated_tile_x_bounds(uint32_t slot);
+uint32_t CONSOLE_ORIGINAL(check_animated_tile_x_bounds)(uint32_t slot);
+uint32_t check_animated_tile_y_bounds(uint32_t slot);
+uint32_t CONSOLE_ORIGINAL(check_animated_tile_y_bounds)(uint32_t slot);
+void step_animated_tile_script(uint32_t slot, uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_layer_entry_offset, uint32_t *p_metatile_table);
+void CONSOLE_ORIGINAL(step_animated_tile_script)(uint32_t slot, uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_layer_entry_offset, uint32_t *p_metatile_table);
+void scroll_animated_tile_slot(uint32_t slot);
 void bonus_stage_subsubstep_dispatch_init_cursors_or_delay(void);
 
 /* stage/setup.c: a stage's set-up: its scenes, scenery and display */
@@ -4868,6 +4871,7 @@ void swing_screen_shake_down(void);
 void swing_screen_shake_up(void);
 void compute_scroll_speed(uint32_t *p_x_speed, uint32_t *p_y_speed, uint32_t *p_frame_flag);
 void render_flipped_scroll_layer(uint32_t *p_scroll_accumulator, uint32_t *p_scroll_x_position, uint32_t *p_tile_index, uint32_t *p_x_position, uint32_t *p_row_count, uint32_t *p_scroll_word, uint32_t *p_scroll_y_position, uint32_t *p_sprite_flags, uint32_t *p_tile_value);
+void CONSOLE_ORIGINAL(render_flipped_scroll_layer)(uint32_t *p_scroll_accumulator, uint32_t *p_scroll_x_position, uint32_t *p_tile_index, uint32_t *p_x_position, uint32_t *p_row_count, uint32_t *p_scroll_word, uint32_t *p_scroll_y_position, uint32_t *p_sprite_flags, uint32_t *p_tile_value);
 void update_scroll_accumulator_pair(uint32_t *p_x_accumulator, uint32_t *p_y_accumulator);
 void update_scroll_accumulator(uint32_t *p_scroll_accumulator, uint32_t *p_scroll_position);
 void compute_scroll_speed_multi(uint32_t *p_x_speed, uint32_t *p_y_speed, uint32_t *p_subpixel_flag);
@@ -5140,14 +5144,14 @@ uint32_t dispatch_type_minus_22(uint32_t return_value, uint16_t sub_type, uint32
 uint32_t load_type_minus_22_parts(uint32_t object);
 void restart_object_at_first_state(uint32_t object);
 void idle_object_step(void);
-void place_layer_a_objects(uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_flags, uint32_t *p_source_table);
-void CONSOLE_ORIGINAL(place_layer_a_objects)(uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_flags, uint32_t *p_source_table);
-void place_layer_b_objects(uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_flags, uint32_t *p_source_table);
-void CONSOLE_ORIGINAL(place_layer_b_objects)(uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_flags, uint32_t *p_source_table);
-void decode_sprite_pair_entry(uint16_t x_offset, uint32_t *p_x_screen, uint32_t *p_y_screen, uint32_t *p_entry_pointer, uint32_t *p_no_free_slot);
-void draw_sprite_batch(uint8_t flags, uint16_t start_x, uint16_t start_y, uint32_t table, uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_source_table);
-void find_next_sprite_slot(uint32_t *p_slot_pointer, uint32_t *p_table_full);
-uint32_t clear_sprite_pair_slot(uint32_t sprite_table);
+void place_layer_a_animated_tiles(uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_layer, uint32_t *p_metatile_table);
+void CONSOLE_ORIGINAL(place_layer_a_animated_tiles)(uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_layer, uint32_t *p_metatile_table);
+void place_layer_b_animated_tiles(uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_layer, uint32_t *p_metatile_table);
+void CONSOLE_ORIGINAL(place_layer_b_animated_tiles)(uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_layer, uint32_t *p_metatile_table);
+void read_animated_tile_entry(uint16_t progress_to_entry, uint32_t *p_batch_x, uint32_t *p_batch_y, uint32_t *p_entry_pointer, uint32_t *p_no_free_slot);
+void start_animated_tile_batch(uint8_t layer, uint16_t x, uint16_t y, uint32_t batch, uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_metatile_table);
+void find_free_animated_tile_slot(uint32_t *p_slot, uint32_t *p_table_full);
+uint32_t clear_animated_tile_slot(uint32_t slot);
 void wait_then_clear_boss_encounter_state(void);
 uint32_t dispatch_first_object_motion_step(void);
 uint32_t launch_first_object(void);

@@ -2,9 +2,9 @@
  *    Name:        konami.c
  *    Description: the KONAMI CODE games (console/PLAN.md, guideline 9): a stage or a bonus round of choice, lives that
  *                 do not run out, riders no hit lands on, one shot kills, every seat the same rider
- *    Version:     0.1.0
+ *    Version:     0.1.1
  *    Created:     10-12-2026
- *    Modified:    10-12-2026
+ *    Modified:    12-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
@@ -26,6 +26,8 @@
 #define COIN_SOUND      0x01u    /* what the program plays for a coin (detect_new_coins) */
 #define CODE_LENGTH     10
 #define SCENE_STAGE_END 5u
+#define STATE_GONE_OFF  4u       /* the state of a dynamite that has gone off, from this one on */
+#define BLOCK           0x80u    /* an object's next block */
 #define BONUS_SETTLE    30       /* frames of the stage before its bonus round is forced */
 #define COVER_MOST      1200     /* frames the black screen holds at most */
 #define COVER_NAME_Y    104
@@ -187,11 +189,16 @@ void konami_game_frame(void)
 		keep_lives();
 }
 
+static bool invincible(void)
+{
+	return console.page == PAGE_GAME && console.konami && console.invincible;
+}
+
 /* INVINCIBLE: the program's collision pass lets no hit land on a rider whose combat byte has no bit 7
    (apply_object_hits_to_players), and a hit its first objects set on him anyway (bit 0) is taken back */
 void resolve_all_sprite_overlaps(void)
 {
-	const bool shielded = console.page == PAGE_GAME && console.konami && console.invincible;
+	const bool shielded = invincible();
 	uint8_t hittable[CONSOLE_PLAYERS] = { 0 };
 
 	if (shielded)
@@ -204,6 +211,24 @@ void resolve_all_sprite_overlaps(void)
 	if (shielded)
 		for (int seat = 0; seat < CONSOLE_PLAYERS; seat++)
 			OBJECT(RIDER(seat))->combat = (uint8_t)((OBJECT(RIDER(seat))->combat & 0x7Eu) | hittable[seat]);
+}
+
+/* INVINCIBLE too: a rider whose dynamite goes off in his hand is stopped where he is (status bit 15) for the blast to
+   take him, and with no hit landing on him nothing moved him again (stages 3 and 8). One whose combat byte has no
+   bit 7 lets go of it and plays on, the program's own way: so for that frame */
+void update_player_state(uint32_t *p_scroll_position, uint32_t *p_player_flags, uint32_t *p_count, uint32_t *p_sprite_attributes, uint32_t *p_extra_data, uint32_t *p_sprite_flags, uint32_t *p_count_3, uint32_t *p_player, uint32_t *p_source_data, uint32_t *p_source_data_2, uint32_t *p_sound_data, uint32_t *p_carry)
+{
+	const uint32_t rider = *p_player;
+	const uint8_t combat = OBJECT(rider)->combat;
+	const bool let_go = invincible() && (combat & 0x80u) && OBJECT(rider)->angle_offset
+		&& OBJECT(OBJECT(rider + BLOCK)->source)->state >= STATE_GONE_OFF;
+
+	if (let_go)
+		OBJECT(rider)->combat = combat & 0x7Fu;
+	original_update_player_state(p_scroll_position, p_player_flags, p_count, p_sprite_attributes, p_extra_data, p_sprite_flags, p_count_3,
+		p_player, p_source_data, p_source_data_2, p_sound_data, p_carry);
+	if (let_go && OBJECT(rider)->combat == (combat & 0x7Fu))    /* (unless the game has given it another) */
+		OBJECT(rider)->combat = combat;
 }
 
 /* ---- 1 SHOT KILL ---- */

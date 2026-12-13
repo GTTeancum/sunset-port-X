@@ -69,7 +69,8 @@ CODE_READ = "code_read"     # the family of the bytes of code the program reads 
 # the walk's kinds by theme: a file a family
 FAMILY_KINDS = {
     "areas": ("metatiles", "tile map", "map", "map chunks", "metatile attributes", "chunk list", "unused metatile data",
-              "area record", "area table", "area objects", "area bytes", "area words", "scroll steps", "scroll list"),
+              "area record", "area table", "area animated tiles", "area bytes", "area words", "scroll steps",
+              "scroll list"),
     "pictures": ("tiles", "picture indexes", "picture header", "picture script", "unused picture data", "font",
                  "font table", "word map", "attribute words"),
     "poses": ("pose", "pose array", "pose table", "unused pose data", "part records", "part sprites", "sprite list",
@@ -105,10 +106,10 @@ LAYOUTS = {
     "animation bases": {"unit": "pointers"},
     "animation pairs": {"unit": "words"},
     "animation table": {"unit": "pointers"},
-    # the scroll position it comes at (05CB9C against $106032 or $106036), two words 05CBDC moves by the scroll, and
-    # its offset into 068996's groups
-    "area objects": {"unit": "records", "size": 8, "end": 2, "fields": [(0, 'position', 'u16'), (2, 'word_2', 'u16'), (4, 'word_4', 'u16'), (6, 'group_offset', 'u16')]},
-    "area record": {"unit": "records", "size": 114, "fields": [(0, 'flags', 'u8'), (1, 'width_0', 'u8'), (2, 'length_0', 'u16'), (4, 'length_1', 'u16'), (6, 'width_1', 'u8'), (10, 'scroll_steps_0', 'ref'), (14, 'scroll_steps_1', 'ref'), (18, 'metatiles_0', 'ref'), (22, 'metatiles_1', 'ref'), (26, 'map_0', 'ref'), (30, 'map_1', 'ref'), (34, 'data_end_0', 'u32'), (38, 'data_end_1', 'u32'), (42, 'read_end_0', 'u32'), (46, 'read_end_1', 'u32'), (90, 'objects_0', 'ref'), (94, 'objects_1', 'ref'), (98, 'data_0', 'ref'), (102, 'data_1', 'ref'), (106, 'chunks_0', 'ref'), (110, 'chunks_1', 'ref')]},
+    # the scroll's progress it is due at (05CB9C against $106032 or $106036), its x and y, which 05CBDC moves by how far
+    # the scroll has gone past it, and the offset of its batch in 068996's
+    "area animated tiles": {"unit": "records", "size": 8, "end": 2, "fields": [(0, 'progress', 'u16'), (2, 'x', 'u16'), (4, 'y', 'u16'), (6, 'batch_offset', 'u16')]},
+    "area record": {"unit": "records", "size": 114, "fields": [(0, 'flags', 'u8'), (1, 'width_0', 'u8'), (2, 'length_0', 'u16'), (4, 'length_1', 'u16'), (6, 'width_1', 'u8'), (10, 'scroll_steps_0', 'ref'), (14, 'scroll_steps_1', 'ref'), (18, 'metatiles_0', 'ref'), (22, 'metatiles_1', 'ref'), (26, 'map_0', 'ref'), (30, 'map_1', 'ref'), (34, 'data_end_0', 'u32'), (38, 'data_end_1', 'u32'), (42, 'read_end_0', 'u32'), (46, 'read_end_1', 'u32'), (90, 'animated_tiles_0', 'ref'), (94, 'animated_tiles_1', 'ref'), (98, 'data_0', 'ref'), (102, 'data_1', 'ref'), (106, 'chunks_0', 'ref'), (110, 'chunks_1', 'ref')]},
     "area table": {"unit": "pointers"},
     "area words": {"unit": "words"},
     "attribute words": {"unit": "words"},

@@ -1748,7 +1748,7 @@ void advance_step_set_action_time(uint32_t object)
 
 /* Updates the player each frame, checking scroll position to spawn groups, dispatching state handlers,
    and advancing animation and screen position. */
-void update_player_state(uint32_t *p_scroll_position, uint32_t *p_player_flags, uint32_t *p_count, uint32_t *p_sprite_attributes, uint32_t *p_extra_data, uint32_t *p_sprite_flags, uint32_t *p_count_3, uint32_t *p_player, uint32_t *p_source_data, uint32_t *p_source_data_2, uint32_t *p_sound_data, uint32_t *p_carry)
+void CONSOLE_ORIGINAL(update_player_state)(uint32_t *p_scroll_position, uint32_t *p_player_flags, uint32_t *p_count, uint32_t *p_sprite_attributes, uint32_t *p_extra_data, uint32_t *p_sprite_flags, uint32_t *p_count_3, uint32_t *p_player, uint32_t *p_source_data, uint32_t *p_source_data_2, uint32_t *p_sound_data, uint32_t *p_carry)
 {
 	uint8_t sound_byte = 0;
 	uint16_t y_offset = 0;

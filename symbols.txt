@@ -626,7 +626,8 @@ flag check_object_screen_position carry on_screen
 flag get_edited_sprite_address extend scroll_wrapped
 flag reset_object_counters carry counter_wrapped
 flag clear_player_shot_records_on_end carry not_ended
-flag check_camera_y_bounds carry camera_can_scroll
+flag check_animated_tile_x_bounds carry still_kept
+flag check_animated_tile_y_bounds carry still_kept
 flag draw_hex_word extend decimal_rollover
 flag fetch_scroll_tile_line carry tile_wrapped
 flag fetch_scroll_tile_line extend tile_position_wrapped
@@ -635,7 +636,7 @@ flag load_next_palette_bank carry more_palette_banks
 flag load_next_palette_bank_alt carry palette_steps_left
 flag copy_next_palette_record carry more_palette_records
 flag find_object_box_at_point_reverse carry sprite_found
-flag find_next_sprite_slot carry table_full
+flag find_free_animated_tile_slot carry table_full
 flag redirect_first_object carry scroll_step_done
 
 # ======== the places the C's control variables lead to (08-12-2026) ========
@@ -854,8 +855,8 @@ label  0553A2  more_sprites_remain        # load_sprite_sequence: the sequence s
 05C370  file  stage/events            # (wave substate dispatch, sprite scroll timers and respawning the wave object batch)
 05C65E  file  video/texts             # (the display list countdown, text scroll position, text line building and the wave text displays)
 05C860  file  stage/events            # (the stage wave handlers: scroll speeds, enemy facing and the object batch reloads)
-05CB96  file  video/sprites           # (drawing the sprite pairs for the scroll layers and the sprite batch placement)
-05CCA4  file  stage/scroll            # (the camera's scroll bounds, text layer rows and position updates)
+05CB96  file  video/sprites           # (the animated tiles of the scroll layers: their lists, batches and slots)
+05CCA4  file  stage/scroll            # (the animated tiles each frame: their scroll, kept range and scripts)
 05CEC0  file  scenes/bonus_stage      # (the bonus stage scene, its map cursors and the text layer sprite setup)
 05D322  file  stage/setup             # (the stage setup steps, bonus stage setup, palette loading and the map script steps)
 05D440  file  video/sprites           # (the sprite window scrolling actions and the sprite RAM batch clearing)
@@ -5034,8 +5035,8 @@ field object 24 group_table u32
 106104  var  push_scroll_mode  u8  # nonzero while the players push the screen along instead of the camera path; 0x81 moves layer B with A
 106106  var  tile_fetch_step  u16  # scroll step of the last tile fetch (unclear)
 106108  var  tile_fetch_offset  u16  # scroll offset of the last tile fetch
-10610C  var  layer_a_object_list  u32  # stage record: next entry of the objects placed along layer A's scroll
-106110  var  layer_b_object_list  u32  # stage record: next entry of the objects placed along layer B's scroll
+10610C  var  layer_a_animated_tile_list  u32  # stage record: next entry of layer A's animated tiles (the progress it is due at, x, y and its batch's offset, a word each; FFFF ends the list)
+106110  var  layer_b_animated_tile_list  u32  # stage record: next entry of layer B's animated tiles, as layer A's
 106114  var  layer_a_rate_step  s16  # change per frame of layer A's scroll rate while it ramps to its target
 106116  var  layer_b_rate_step  s16  # change per frame of layer B's scroll rate while it ramps to its target
 106118  var  layer_a_scroll_flags  u8  # layer A's scroll flags: 1 rate ramping, 4 parallax rows, 8 camera follows the players, 0x40 pan pending
@@ -5107,7 +5108,7 @@ field object 24 group_table u32
 1061AB  var  screen_fill_done  u8  # cleared when a scene's screen is filled, set by an unused routine (unclear)
 1061AC  var  bonus_stage_timer  s16  # frames left in the bonus stage
 1061C0  var  boss_objects  u32  # the bosses' objects, four, that find_nearest_boss_direction and the sprites' code walk
-1061D8  var  sprite_pair_slots  u8  # first slot of the sprite pairs' table; nonzero when in use (unclear)
+1061D8  var  animated_tile_slots  u8  # the 46 slots of the animated tiles (struct animated_tile_slot, 12 bytes), a block of 4 by 4 tiles each; the first one's layer, 0 when it is free. The test mode keeps its settings' bytes (106200-106202) in the fourth
 106200  var  settings_write_status  u8  # result of writing the settings to the EEPROM (unclear)
 106201  var  settings_write_wait  u8  # steps to wait after saving the settings (unclear)
 106202  var  settings_changed  u8  # 0xFF when the test mode's settings differ from those in use
@@ -27235,61 +27236,61 @@ param decelerate_object_and_clear_at_bottom a1 enemy object
 comment decelerate_object_and_clear_at_bottom Skips an object whose sprite flags are zero; for an object at y 0x10 or more, sets the y acceleration of it and its next two parts to 0 when its y speed is below 0x31, else to -1 at y 0x20 or more and -2 below that, and wipes the three parts' memory once y has reached 0x58.
 05CB44  func  update_wave_sprite_scroll
 comment update_wave_sprite_scroll Processes the display list and grows the first sprite RAM object's scale in steps of 0x40 (as a 16-bit fraction) until it reaches 0x20, then counts the substep timer down and on expiry removes the palette lookup entry and advances the scene substep.
-05CB96  func  place_layer_a_objects
-param place_layer_a_objects d2 colour_a
-param place_layer_a_objects d3 colour_b
-param place_layer_a_objects d5 flags
-param place_layer_a_objects a5 source_table
-comment place_layer_a_objects Starts the objects placed along layer A's scroll: for each entry of layer_a_object_list whose position layer_a_progress has reached, decodes its x and y with decode_sprite_pair_entry and hands them to draw_sprite_batch with flag 1, moving the list on, until an entry is still ahead or the decode fails.
-05CBBA  func  place_layer_b_objects
-param place_layer_b_objects d2 colour_a
-param place_layer_b_objects d3 colour_b
-param place_layer_b_objects d5 flags
-param place_layer_b_objects a5 source_table
-comment place_layer_b_objects Starts the objects placed along layer B's scroll: for each entry of layer_b_object_list whose position layer_b_progress has reached, decodes its x and y with decode_sprite_pair_entry and hands them to draw_sprite_batch with flag 2, moving the list on, until an entry is still ahead or the decode fails.
-05CBDC  func  decode_sprite_pair_entry
-param decode_sprite_pair_entry d0 x_offset
-param decode_sprite_pair_entry d6 x_screen
-param decode_sprite_pair_entry d7 y_screen
-param decode_sprite_pair_entry a1 entry_pointer
-comment decode_sprite_pair_entry Decodes one entry of a scroll layer's object list: reads its x and y, each corrected by how far the layer has scrolled past the entry's trigger position when the layer moves on that axis, finds the entry's batch record and leaves its pointer in script_arguments. Carry is set when sprite_pair_slots has no free slot for it.
-05CC30  func  draw_sprite_batch
-param draw_sprite_batch d5 flags
-param draw_sprite_batch d6 start_x
-param draw_sprite_batch d7 start_y
-param draw_sprite_batch a2 table
-param draw_sprite_batch d2 colour_a
-param draw_sprite_batch d3 colour_b
-param draw_sprite_batch a5 source_table
-comment draw_sprite_batch Places the entries of a sprite batch table into free sprite_pair_slots: each entry gets a cleared slot holding the layer flags, the running x and y (each entry's offsets are added to the last one) and its tile row pointer, and advance_text_layer_row is then run on the slot.
-05CC7A  func  find_next_sprite_slot
-param find_next_sprite_slot a3 slot_pointer sprite_pair_slot
-comment find_next_sprite_slot Scans the sprite table for the next free slot by checking each entry's byte for zero, up to the table's capacity.
-05CC98  func  clear_sprite_pair_slot
-param clear_sprite_pair_slot a3 sprite_table sprite_pair_slot
-comment clear_sprite_pair_slot Zeroes one whole twelve-byte entry of sprite_pair_slots and returns the address just past it.
-05CCA4  func  scroll_camera_layer_rows
-param scroll_camera_layer_rows d2 colour_a
-param scroll_camera_layer_rows d3 colour_b
-param scroll_camera_layer_rows d5 row_offset
-param scroll_camera_layer_rows a5 source_table
-comment scroll_camera_layer_rows Walks the 46 scroll slots of sprite_pair_slots: each active slot is moved with its layer's scroll and deactivated once it leaves the kept range, otherwise (unless push_scroll_mode bit 7 is set) its delay counter ticks down and at zero the slot runs its next text-layer row command.
-05CCE4  func  check_camera_x_bounds
-param check_camera_x_bounds a1 camera_record sprite_pair_slot
-comment check_camera_x_bounds Returns 1 while the scroll slot's X position is still inside the kept range and 0 once it has scrolled out, testing the edge that depends on the sign of its layer's horizontal speed (layer A when the slot's first byte is 1, otherwise layer B).
-05CD36  func  check_camera_y_bounds
-param check_camera_y_bounds a1 camera_record sprite_pair_slot
-comment check_camera_y_bounds Returns 1 while the scroll slot's Y position is still inside the kept range and 0 once it is out: with a non-negative vertical speed of its layer (A when the slot's first byte is 1, otherwise B) the Y must be at least 16, with a negative speed it must be negative or below 224.
-05CD86  func  advance_text_layer_row
-param advance_text_layer_row a1 layer_state sprite_pair_slot
-param advance_text_layer_row d2 colour_a
-param advance_text_layer_row d3 colour_b
-param advance_text_layer_row d5 row_offset
-param advance_text_layer_row a5 source_table
-comment advance_text_layer_row Runs the scroll slot's next script command: the first byte holds flags (bit 7 ends, bit 6 jumps to a pointer), the second byte becomes the slot's delay counter; otherwise, if the slot is in range, it copies the metatile block at the slot's position into the layer's tile RAM, and out-of-range commands are skipped.
-05CE66  func  update_camera_position
-param update_camera_position a1 camera_record sprite_pair_slot
-comment update_camera_position Adds the vertical scroll of the slot's layer to the slot's Y and subtracts its horizontal scroll from the slot's X (layer A when the slot's first byte is 1, otherwise layer B).
+05CB96  func  place_layer_a_animated_tiles
+param place_layer_a_animated_tiles d2 flags_or_x
+param place_layer_a_animated_tiles d3 delay_or_y
+param place_layer_a_animated_tiles d5 layer
+param place_layer_a_animated_tiles a5 metatile_table
+comment place_layer_a_animated_tiles Starts layer A's animated tiles as the scroll reaches them: while layer_a_progress has come to the next entry of layer_a_animated_tile_list (the progress it is due at, x, y and the offset of its batch), read_animated_tile_entry reads it and start_animated_tile_batch puts the batch's blocks in the slots, as layer 1's. An entry still ahead ends it, and so does one with no free slot, which stays next in the list.
+05CBBA  func  place_layer_b_animated_tiles
+param place_layer_b_animated_tiles d2 flags_or_x
+param place_layer_b_animated_tiles d3 delay_or_y
+param place_layer_b_animated_tiles d5 layer
+param place_layer_b_animated_tiles a5 metatile_table
+comment place_layer_b_animated_tiles Starts layer B's animated tiles as the scroll reaches them: place_layer_a_animated_tiles with layer_b_animated_tile_list and layer_b_progress, its blocks layer 2's.
+05CBDC  func  read_animated_tile_entry
+param read_animated_tile_entry d0 progress_to_entry
+param read_animated_tile_entry d6 batch_x
+param read_animated_tile_entry d7 batch_y
+param read_animated_tile_entry a1 entry_pointer
+comment read_animated_tile_entry Reads what follows the progress in an entry of a layer's list of animated tiles: its x and y, each moved by how far the scroll has gone past the entry when layer A moves on that axis (layer A's speeds, for layer B's list too), and the offset of its batch in animated_tile_batches, whose address it leaves in script_arguments. no_free_slot is set when animated_tile_slots has no free slot, or only the first one for a batch of more than one block.
+05CC30  func  start_animated_tile_batch
+param start_animated_tile_batch d5 layer
+param start_animated_tile_batch d6 x
+param start_animated_tile_batch d7 y
+param start_animated_tile_batch a2 batch animated_tile_batch
+param start_animated_tile_batch d2 flags_or_x
+param start_animated_tile_batch d3 delay_or_y
+param start_animated_tile_batch a5 metatile_table
+comment start_animated_tile_batch Puts each block of a batch of animated tiles in a free one of animated_tile_slots: the slot, cleared, takes the layer (1 A, 2 B), the block's x and y (the batch's plus the block's own) and its script, by its offset in animated_tile_scripts, and step_animated_tile_script runs the script's first step. With no slot free the block is left out.
+05CC7A  func  find_free_animated_tile_slot
+param find_free_animated_tile_slot a3 slot animated_tile_slot
+comment find_free_animated_tile_slot Finds the first free one of the 46 animated_tile_slots, the one whose layer is 0, and hands back its address; table_full is set when there is none.
+05CC98  func  clear_animated_tile_slot
+param clear_animated_tile_slot a3 slot animated_tile_slot
+comment clear_animated_tile_slot Zeroes the twelve bytes of an animated tile's slot and returns the address just past it.
+05CCA4  func  update_animated_tiles
+param update_animated_tiles d2 flags_or_x
+param update_animated_tiles d3 delay_or_y
+param update_animated_tiles d5 layer_entry_offset
+param update_animated_tiles a5 metatile_table
+comment update_animated_tiles Moves the animated tiles on a frame: each of the 46 animated_tile_slots in use goes with its layer's scroll and is freed once its block is out of the kept range; otherwise (unless push_scroll_mode has bit 7 set) its delay counts down and, when it runs out, step_animated_tile_script runs the next step of its script.
+05CCE4  func  check_animated_tile_x_bounds
+param check_animated_tile_x_bounds a1 slot animated_tile_slot
+comment check_animated_tile_x_bounds Returns 1 while an animated tile's x is within the kept range and 0 once it has scrolled out, by the x speed of its layer (A when the slot's layer is 1, otherwise B): moving one way the x must be at least 0x60, the other way (a negative speed) below 0x1C0, and with the layer still it is always kept.
+05CD36  func  check_animated_tile_y_bounds
+param check_animated_tile_y_bounds a1 slot animated_tile_slot
+comment check_animated_tile_y_bounds Returns 1 while an animated tile's y is within the kept range and 0 once it has scrolled out, by the y speed of its layer (A when the slot's layer is 1, otherwise B): with a speed of 0 or more the y must be at least 0x10, with a negative one it must be negative or below 0xE0.
+05CD86  func  step_animated_tile_script
+param step_animated_tile_script a1 slot animated_tile_slot
+param step_animated_tile_script d2 flags_or_x
+param step_animated_tile_script d3 delay_or_y
+param step_animated_tile_script d5 layer_entry_offset
+param step_animated_tile_script a5 metatile_table
+comment step_animated_tile_script Runs the next step of an animated tile's script: a byte of flags, a byte of delay and the number of a metatile. Flag bit 7 ends the script (none of the game's has it) and bit 6 goes on at the address that follows; otherwise the slot takes the delay and the metatile, 4 by 4 tiles, is copied to the block's place in the layer's page of the tile RAM, worked out from its x and y the first time and kept in the slot. A block whose x is 0x200 or more, or whose y is outside 0x20-0xFF, is not written: the step goes by.
+05CE66  func  scroll_animated_tile_slot
+param scroll_animated_tile_slot a1 slot animated_tile_slot
+comment scroll_animated_tile_slot Moves an animated tile's slot with its layer's scroll this frame (A when the slot's layer is 1, otherwise B): what the layer moved in y is added to the slot's y, and what it moved in x taken from its x.
 comment bonus_stage_subsubstep_dispatch_init_cursors_or_delay Unused: Dispatches to the current bonus stage sub-state handler: scene init, map cursor update, or delay frame countdown.
 05CEC0  func  init_character_select_scene
 comment init_character_select_scene Sets up the character-select screen: plays sound 0x98, fills the sprite rows, starts the 20-second bonus_stage_timer, assigns characters 0 to 3 to players 1 to 4, copies the palette, sets the layer priorities, numbers the sprite RAM objects' priorities, writes the four portrait sprite entries and refreshes the portraits.
@@ -28806,11 +28807,11 @@ local update_character_select_cursor 05D022 r5 selected_character
 local update_character_select_cursor 05CFF0 r6 input_mask
 local update_character_select_cursor 05CFF6 r7 newly_pressed_buttons
 local update_character_select_cursors 05CF76 t1 select_countdown
-local advance_text_layer_row 05CE08 r12 tile_ram_position scroll_layer_entry        # walks the layer's record one long at a time
-local advance_text_layer_row 05CD8A r14 text_command_pointer
-local advance_text_layer_row 05CDB0 r0 tile_ram_base_address
-local check_camera_x_bounds 05CCE8 r2 relative_x
-local check_camera_y_bounds 05CD36 r2 camera_y_position
+local step_animated_tile_script 05CE08 r12 layer_entry scroll_layer_entry        # walks the layer's record one long at a time
+local step_animated_tile_script 05CD8A r14 script_pointer
+local step_animated_tile_script 05CDB0 r0 layer_page_end
+local check_animated_tile_x_bounds 05CCE8 r2 relative_x
+local check_animated_tile_y_bounds 05CD36 r2 y
 local clear_player_shot_records_on_end 0590FC t2 player_state
 local fetch_scroll_layer_line 059206 r7 tile_line
 local get_horizontal_camera_speed 04DFFC r3 scaled_x_speed
@@ -28833,9 +28834,9 @@ local render_scroll_and_camera 04DEAA t1 prompt_countdown
 local reset_scroll_and_stage_state 04DA92 r14 scroll_buffer_pointer scroll_clear_long
 local reset_scroll_and_stage_state 04DA90 r7 zero_word
 local reset_scroll_and_stage_state 04DA9E t1 rows_remaining
-local scroll_camera_layer_rows 05CCA4 r9 camera_state_pointer sprite_pair_slot
-local scroll_camera_layer_rows 05CCCA t2 slot_delay
-local scroll_camera_layer_rows 05CCDE t1 slots_left
+local update_animated_tiles 05CCA4 r9 slot animated_tile_slot
+local update_animated_tiles 05CCCA t2 delay
+local update_animated_tiles 05CCDE t1 slots_left
 local set_object_terrain_flags_by_kind 059272 r4 anim_state
 local process_dying_players_and_continues 0043B8 t1 saved_scene_timeout
 local process_dying_players_and_continues 00440E t1 saved_p1_lives
@@ -29379,8 +29380,8 @@ local clear_font_string 00935C r12 result_vram_position
 local clear_font_string 00934E r6 string_char
 local clear_font_glyph 0093A2 t1 big_glyph_last_byte_address
 local clear_font_glyph 009378 t1 small_glyph_last_byte_address
-local clear_sprite_pair_slot 05CC98 r13 sprite_slot_address
-local clear_sprite_pair_slot 05CC9E t1 longs_left
+local clear_animated_tile_slot 05CC98 r13 slot_cursor
+local clear_animated_tile_slot 05CC9E t1 longs_left
 local clear_tall_font_glyph 00950C t1 last_tile_byte_address
 local clear_first_object_block 05D4DC r9 sprite_ram_address
 local clear_first_object_block 05D4D4 t1 subsubstep_remaining
@@ -29394,27 +29395,32 @@ local apply_hits_to_first_blocks 0123D2 r6 combined_width
 local apply_hits_to_first_blocks 0123E6 r7 combined_height
 local copy_sprite_priority_and_flags 012770 r6 source_attack_nibble
 local copy_sprite_priority_and_flags 012750 r7 source_detail_nibble
-local decode_sprite_pair_entry 05CC06 r10 batch_record_pointer sprite_pair_batch     # the batch the entry points at
-local decode_sprite_pair_entry 05CC0E r11 sprite_slot_pointer sprite_pair_slot
-local decode_sprite_pair_entry 05CC0A r0 batch_entry_count
-local decode_sprite_pair_entry 05CBDE r1 slot_counter
-local decode_sprite_pair_entry 05CC26 t1 slot_count_remaining
-local decode_sprite_pair_entry 05CC8E t1 iteration_count
+local read_animated_tile_entry 05CC06 r10 batch animated_tile_batch     # the batch the entry points at
+local read_animated_tile_entry 05CC0E r11 slot animated_tile_slot
+local read_animated_tile_entry 05CC0A r0 batch_blocks
+local read_animated_tile_entry 05CBDE r1 y_correction
+local read_animated_tile_entry 05CC26 t1 slot_count_remaining
+local read_animated_tile_entry 05CC8E t1 iteration_count
 local draw_mixed_digit_string 009024 r6 stream_byte
-local draw_sprite_batch 05CC5A r14 tile_row_address
-local draw_sprite_batch 05CC74 t1 remaining_entries
+local start_animated_tile_batch 05CC32 r10 block animated_tile_block        # the batch's blocks, after its header
+local start_animated_tile_batch 05CC34 s4 saved_y
+local start_animated_tile_batch 05CC38 r11 slot animated_tile_slot          # the free slot find_free_animated_tile_slot hands back
+local start_animated_tile_batch 05CC66 r9 stepped_slot animated_tile_slot
+local find_free_animated_tile_slot 05CC7A r11 slot animated_tile_slot
+local start_animated_tile_batch 05CC5A r14 script_pointer
+local start_animated_tile_batch 05CC74 t1 blocks_left
 local draw_tall_font_glyph 00943E r7 priority_byte
 local draw_tall_font_glyph 009498 t3 last_tile_byte_address
-local place_layer_a_objects 05CB96 r9 sprite_list_cursor
-local place_layer_a_objects 05CBA6 r6 sprite_pair_x_position
-local place_layer_a_objects 05CBA6 r7 sprite_pair_y_position
-local place_layer_a_objects 05CB9E t1 sprite_list_read_position
-local place_layer_a_objects 05CB9E t2 sprite_list_end_position
-local place_layer_b_objects 05CBBA r9 object_list_cursor
-local place_layer_b_objects 05CBCA r6 sprite_y_position
-local place_layer_b_objects 05CBCA r7 sprite_x_position
-local place_layer_b_objects 05CBC2 t1 current_scroll_position
-local place_layer_b_objects 05CBC2 t2 next_scroll_position
+local place_layer_a_animated_tiles 05CB96 r9 list_cursor
+local place_layer_a_animated_tiles 05CBA6 r6 batch_x
+local place_layer_a_animated_tiles 05CBA6 r7 batch_y
+local place_layer_a_animated_tiles 05CB9E t1 progress
+local place_layer_a_animated_tiles 05CB9E t2 entry_progress
+local place_layer_b_animated_tiles 05CBBA r9 list_cursor
+local place_layer_b_animated_tiles 05CBCA r6 batch_x
+local place_layer_b_animated_tiles 05CBCA r7 batch_y
+local place_layer_b_animated_tiles 05CBC2 t1 progress
+local place_layer_b_animated_tiles 05CBC2 t2 entry_progress
 local draw_stage_text_block 009414 r12 tile_ram_position
 local draw_stage_text_block 00941A r6 glyph_code
 local draw_stage_text_block 0094B2 r6 control_code
@@ -29424,7 +29430,7 @@ local find_object_box_at_point_reverse 012690 t3 target_y_copy
 local find_object_box_at_point 0125F4 r0 target_x_position
 local find_object_box_at_point 01260A t3 candidate_x_position
 local find_object_box_at_point 012618 t3 candidate_y_position
-local find_next_sprite_slot 05CC8E t1 slots_remaining
+local find_free_animated_tile_slot 05CC8E t1 slots_remaining
 local find_visible_sprite_in_window 01270E r4 x_separation
 local find_visible_sprite_in_window 01271C r7 y_separation
 local init_sprite_slots 0074AE t1 slot_index
@@ -30791,7 +30797,7 @@ local write_indexed_text_entry_to_tile_layer 019A14 r7 text_char_byte
 067892 data player_shot_looping_alternate_stream  # the 2-frame loop (codes 0x2B1C, 0x2B1D) update_player_shot_sprite_and_movement uses in place of the 0677CA one when bit 0 of the player source's byte 0x27 is set (unclear)
 067A08  table  mounted_player_y_by_kind[7]  u16   # the y the mounted player of each kind (0 to 3) is placed at and launches its group from (records of 4 bytes: x in data_067a06, then y); read by update_or_spawn_player_rider and player_aim_at_player_and_spawn
 068096 data player_shot_offset_tables  # the 4 offset tables (one for each way the player faces or state) spawn_player_shot_with_direction reads the shot's offsets from, with boss_shot_streams
-068996 data layer_b_sprite_pair_templates  # the templates (a word and signed x and y offsets for each sprite) the layer B object list's entries point into; decode_sprite_pair_entry hands them to draw_sprite_batch
+068996 data animated_tile_batches  # the batches the entries of both layers' lists of animated tiles point into (read_animated_tile_entry): the number of blocks less one, then each block's x and y offsets and the offset of its script in animated_tile_scripts (struct animated_tile_block)
 070436 data boss_intro_layer_a_scroll_list  # layer A's scroll list of the boss encounter's intro scene (init_scroll_layer_pointers), the long 0x05400000 then the commands (layer B's is 0707DA)
 local player_entrance_sequence 05005E r0 group_spawn_word
 param player_check_riding_spawn d6 member_counter
@@ -30864,7 +30870,7 @@ flag is_object_idle zero object_idle
 flag find_idle_sprite_slot zero object_idle
 flag clear_object_records carry no_parts_left
 flag get_nearest_player_object zero no_player
-flag decode_sprite_pair_entry carry no_free_slot
+flag read_animated_tile_entry carry no_free_slot
 flag check_player1_input zero no_button_pressed
 flag update_player2_input_flags zero no_button_pressed
 flag update_player3_input_flags zero no_button_pressed
@@ -30879,13 +30885,13 @@ field initials_entry 01 first_letter u8
 field initials_entry 02 second_letter u8
 field initials_entry 03 third_letter u8
 field initials_entry 04 repeat_frames u8
-struct sprite_pair_slot 0C
-field sprite_pair_slot 00 layer u8
-field sprite_pair_slot 01 delay u8
-field sprite_pair_slot 02 x u16
-field sprite_pair_slot 04 y u16
-field sprite_pair_slot 06 tile_position u16
-field sprite_pair_slot 08 command_pointer u32
+struct animated_tile_slot 0C   # an animated tile: a block of 4 by 4 tiles of a scroll layer whose script writes one metatile after another in it
+field animated_tile_slot 00 layer u8            # 1 layer A, 2 layer B, 0 the slot is free
+field animated_tile_slot 01 delay u8            # frames left until the script's next step
+field animated_tile_slot 02 x u16
+field animated_tile_slot 04 y u16
+field animated_tile_slot 06 tile_position u16   # the block's place in the tile RAM, from its start (600000); 0 until it is first written
+field animated_tile_slot 08 script_pointer u32  # the script's next step
 struct tile_slot 10
 field tile_slot 00 flags u8
 field tile_slot 01 countdown u8
@@ -30933,8 +30939,8 @@ field stage_record 56 b_wrap_one u8
 field stage_record 57 b_wrap_two u8
 field stage_record 58 b_wrap_three u8
 field stage_record 59 b_wrap_four u8
-field stage_record 5A a_object_list u32 rom
-field stage_record 5E b_object_list u32 rom
+field stage_record 5A a_animated_tile_list u32 rom
+field stage_record 5E b_animated_tile_list u32 rom
 field stage_record 62 a_tile_base u32
 field stage_record 66 b_tile_base u32
 field stage_record 6A a_palette_base u32
@@ -31054,8 +31060,12 @@ field protection_bank_map 02 map u32                       # the display command
 struct protection_bank_map_pointer 04 rom   # the end of a protection screen record: the map
 field protection_bank_map_pointer 00 map u32               # the record's map, as init_display_with_protection reads it from its stack slot
 local init_display_with_protection 05AD88 s4 map_pointer_slot protection_bank_map_pointer             # the stack slot keeping the address of the record's map field
-struct sprite_pair_batch 02 rom   # the header of a layer B object batch of sprites
-field sprite_pair_batch 00 entries_less_one u16            # the number of sprites in the batch, less one (the count of a dbf loop)
+struct animated_tile_batch 02 rom   # the header of a batch of animated tiles, whose blocks follow it
+field animated_tile_batch 00 blocks_less_one u16          # the number of blocks in the batch, less one (the count of a dbf loop)
+struct animated_tile_block 06 rom   # a block of a batch of animated tiles
+field animated_tile_block 00 x_offset u16                 # its x from the batch's
+field animated_tile_block 02 y_offset u16                 # its y from the batch's
+field animated_tile_block 04 script_offset u16            # where its script is in animated_tile_scripts
 elements tile_map_word_byte u8          # the bytes of a tile map's words, copied one at a time
 05D4FE data full_screen_tile_map_destination   # starts at the piece's start (4 bytes: a tile RAM address); the assets' piece data_05d4fe takes this name
 local load_graphics_table 05AF28 r14 tile_word_cursor tile_map_word_byte             # the cursor over full_screen_tile_map_words (the register it ends in is handed back as source_address)
@@ -31427,7 +31437,7 @@ local execute_next_map_command 00C846 r12 command_record_pointer
 local execute_next_map_command 00C846 r14 next_command_pointer
 local init_camera_speeds 04DD92 r1 layer_b_initial_speed_x
 local init_camera_speeds 04DD98 r2 layer_b_initial_x_offset
-local advance_text_layer_row 05CE0E r12 layer_page_tile_address
+local step_animated_tile_script 05CE0E r12 block_tile_address
 local process_coin_inputs 0026DC r0 coin_counter_bits
 local count_coin_toward_credit 00291C t3 credits_to_add
 local count_coin_toward_credit 002902 t3 lives_gained
@@ -31508,7 +31518,7 @@ local apply_late_block_hits_to_players 0122D2 r5 y_gap
 local apply_late_block_hits_to_players 0122B8 r6 x_overlap_limit
 local apply_late_block_hits_to_players 0122CC r7 y_overlap_limit
 local collect_boss_objects 0285FA r9 boss_table_cursor
-local decode_sprite_pair_entry 05CC14 r1 max_slot_scan_count
+local read_animated_tile_entry 05CC14 r1 max_slot_scan_count
 local draw_player_status 0048DE r12 tile_write_cursor
 local draw_score_line 008EBA r12 score_line_tile_address
 local build_char_tiles 0098FA r6 low_pattern_nibble
@@ -31533,7 +31543,7 @@ local spawn_player_projectile_slot 059C70 s8 saved_player_object
 local parse_map_block_command 00C786 s8 saved_stream_or_record_base
 local parse_map_block_command 00C7A0 sC saved_command_delay_address
 local execute_next_map_command 00C838 sC saved_command_record
-local advance_text_layer_row 05CDEA sC saved_layer_state
+local step_animated_tile_script 05CDEA sC saved_slot
 local handle_frame_interrupt 001EF2 s28 saved_ground_distance
 local handle_frame_interrupt 001EF2 s2C saved_probe_tile_kind
 local handle_frame_interrupt 001EF2 s30 saved_probe_tile_number
@@ -31551,10 +31561,10 @@ local init_scroll_layer_display 05A4A6 s8 saved_command_stream
 local setup_wave_stage_scene 05A5DC sC saved_layer_b_priority_flag
 local setup_wave_stage_scene 05A5DC s10 saved_layer_a_priority_flag
 local fill_tile_ram_layers 05A678 s8 saved_source_data
-local draw_sprite_batch 05CC34 s8 saved_start_x
-local draw_sprite_batch 05CC34 sC saved_batch_flags
-local draw_sprite_batch 05CC34 s10 saved_entry_count
-local draw_sprite_batch 05CC5E s14 saved_batch_table
+local start_animated_tile_batch 05CC34 s8 saved_x
+local start_animated_tile_batch 05CC34 sC saved_layer
+local start_animated_tile_batch 05CC34 s10 saved_block_count
+local start_animated_tile_batch 05CC5E s14 saved_block
 local draw_continue_prompt 0098A2 s4 saved_tile_index
 local retreat_boss_wave_phase 021366 r13 incoming_object_pointer
 local retreat_boss_wave_phase 021366 r0 incoming_sub_state
@@ -31583,7 +31593,7 @@ local draw_bonus_reward_scores 006F00 r12 reward_row_tile_cursor
 local parse_stage_object_frame 013270 r14 frame_record_cursor
 local update_camera_scroll 04DF3C r6 scroll_speed_word
 local update_vertical_camera_scroll 04E0E8 r6 vertical_speed_word
-local advance_text_layer_row 05CE36 r12 slot_tile_ram_address
+local step_animated_tile_script 05CE36 r12 slot_tile_ram_address
 local init_game_and_run_display_loop 00149C r0 display_list_status
 local check_graphics_roms 00CB22 r1 bank_sum_low_word
 local sum_sprite_rom 00CBD0 r7 sprite_rom_byte_sample
@@ -31629,7 +31639,8 @@ elements glyph_byte u8 rom
 # HIGH being LOW 0, the 0 an x left of the screen wraps past (PAST_LEFT(0x70)). The places inside the screen (a boss
 # that stops at 00C0, an enemy that turns at 0100, the spans an enemy attacks from) are the play's, not the edges',
 # and keep their numbers. So do the tests of x < 0 (70 past the left edge: a sign test, no number to name), the
-# camera's (calculate_camera_scroll_bounds, check_camera_x_bounds) and the ROM's window_box tables (data, no code).
+# camera's (calculate_camera_scroll_bounds), the animated tiles' (check_animated_tile_x_bounds) and the ROM's
+# window_box tables (data, no code).
 #
 # ---- taken away ----
 # off the play area: left of 0060 or at 01A0 or right of it
@@ -31917,6 +31928,6 @@ constant allocate_wave_entry 1B00000 FIXED_X(PAST_RIGHT(0x20))
 067A06 data mounted_player_x_by_kind  # Four 16-bit x-positions (0xD8, 0x68, 0xA0, 0x40) used as target points for player/player aiming and spawn placement
 0682D6 data mounted_player_rest_y_by_kind  # Four 16-bit rest_y values (0x0170, 0x0168, 0x0160, 0x0158) used as the vertical target when initializing mounted player positions
 06831E data stage_direction_table_pointers  # A per-stage table of 4-byte pointers to rider direction and spawn data, indexed by stage_number
-068BE4 data sprite_batch_tile_row_pointers  # 4-byte tile-row addresses for each entry in a sprite batch table, used by draw_sprite_batch to place text/graphics rows
+068BE4 data animated_tile_scripts  # the animated tiles' scripts (step_animated_tile_script): steps of a byte of flags, a byte of delay and the number of a metatile, or (flags 40) the address to go on at
 06AD26 data text_command_list_region_variant  # A text command list (16-byte entries) for the non-default region variant, each entry encoding a display command with a target address
 06AD78 data text_command_list_default  # A text command list (16-byte entries) for the default region, each entry encoding a display command with a target address

@@ -60,10 +60,11 @@ EFFECT_READ_AREAS = [(0x5A0000, 0x5A0020), (0x1C0400, 0x1C0402)]
 # the game's structures that lie one after another at a fixed address: the objects, 128 blocks of 0x80 bytes, the
 # whole of the sprite RAM (the K053245 sees 8 words of each, the even words of its first 0x20 bytes; the game keeps
 # the object in the rest). Every loop over them steps 0x80 and reads the same fields: tick_all_game_objects
-# (183880-183F7F), run_sprite_ram_handlers (180000-1812FF), update_active_sprite_objects (180000-181C7F)
+# (183880-183F7F), run_sprite_ram_handlers (180000-1812FF), update_active_sprite_objects (180000-181C7F). The animated
+# tiles' 46 slots (animated_tile_slots, 1061D8) are not here: the test mode keeps its settings' bytes in the fourth
+# (settings_write_status, settings_write_wait and settings_changed, 106200-106202), which read by their own names
 STRUCT_ARRAYS = {
     "object": (0x180000, 128),
-    "sprite_pair_slot": (0x1061D8, 46),
     "tile_slot": (0x105300, 80),
     "player_record": (0x104200, 4),   # the four players' blocks, 0x40 bytes each
     "player_character": (0x1041A4, 4),   # who each player plays
@@ -235,7 +236,7 @@ MEMORY_ROUTINES = {
     'draw_big_font_glyph': 'write of one or two quads of sprite data into tile RAM',
     'draw_tall_font_glyph': 'write of two quads of sprite data into tile RAM at four layer offsets',
     'refresh_character_select_sprites': 'setup of the four text layers and copy of the digit font patterns',
-    'advance_text_layer_row': "copy of a text-layer row's metatile block into tile RAM",
+    'step_animated_tile_script': "copy of an animated tile's metatile into tile RAM",
     # memoria round (build/names/memoria.txt): clears, copies, queues, digits, text, tile and palette writers
     'clear_object_slots': 'clears a run of memory from the address it is given',
     'clear_object_word_fields': 'clears a run of memory from the address it is given',
@@ -245,7 +246,7 @@ MEMORY_ROUTINES = {
     'read_edited_sprite_flags': 'copies a block of memory from one address to another',
     'write_edited_sprite_flags': 'copies a block of memory from one address to another',
     'draw_initials_text': 'writes text, tiles or glyph cells into the tile RAM at the cursor it is given',
-    'scroll_camera_layer_rows': 'scans a table of slots in the work RAM by pointer',
+    'update_animated_tiles': 'scans a table of slots in the work RAM by pointer',
     'enqueue_job_word': 'appends to or takes from a circular queue by its pointer',
     'enqueue_job_words_from_table': 'appends to or takes from a circular queue by its pointer',
     'clear_memory_bytes': 'clears a run of memory from the address it is given',
@@ -308,17 +309,17 @@ MEMORY_ROUTINES = {
     'clear_font_string_records': 'writes text, tiles or glyph cells into the tile RAM at the cursor it is given',
     'clear_large_glyph_text_with_sections': 'writes text, tiles or glyph cells into the tile RAM at the cursor it is given',
     'clear_score_display': 'writes text, tiles or glyph cells into the tile RAM at the cursor it is given',
-    'clear_sprite_pair_slot': 'clears a run of memory from the address it is given',
+    'clear_animated_tile_slot': 'clears a run of memory from the address it is given',
     'collect_boss_objects': 'scans a table of slots in the work RAM by pointer',
     'copy_controls_if_playing': 'copies a block of memory from one address to another',
-    'decode_sprite_pair_entry': 'scans a table of slots in the work RAM by pointer',
+    'read_animated_tile_entry': 'scans a table of slots in the work RAM by pointer',
     'draw_large_glyph_text_with_priority_and_sections': 'writes text, tiles or glyph cells into the tile RAM at the cursor it is given',
     'draw_mixed_digit_record': 'writes text, tiles or glyph cells into the tile RAM at the cursor it is given',
     'draw_mixed_digit_string': 'writes text, tiles or glyph cells into the tile RAM at the cursor it is given',
     'draw_mixed_score_record': 'writes text, tiles or glyph cells into the tile RAM at the cursor it is given',
-    'draw_sprite_batch': 'copies a block of memory from one address to another',
+    'start_animated_tile_batch': 'copies a block of memory from one address to another',
     'draw_stage_text_block': 'writes text, tiles or glyph cells into the tile RAM at the cursor it is given',
-    'find_next_sprite_slot': 'scans a table of slots in the work RAM by pointer',
+    'find_free_animated_tile_slot': 'scans a table of slots in the work RAM by pointer',
     'build_char_tiles': 'writes tile entries into the tile RAM by address',
     'draw_font_text_row': 'writes text, tiles or glyph cells into the tile RAM at the cursor it is given',
     'draw_pixel_text_blocks_until_end_marker': 'writes text, tiles or glyph cells into the tile RAM at the cursor it is given',
@@ -383,8 +384,8 @@ MEMORY_ROUTINES = {
     'update_game_controls': 'reads its arguments or data from a stream through a cursor',
     'set_camera_axis_table': 'reads its arguments or data from a stream through a cursor',
     'start_camera_axis_move': 'reads its arguments or data from a stream through a cursor',
-    'place_layer_a_objects': 'reads its arguments or data from a stream through a cursor',
-    'place_layer_b_objects': 'reads its arguments or data from a stream through a cursor',
+    'place_layer_a_animated_tiles': 'reads its arguments or data from a stream through a cursor',
+    'place_layer_b_animated_tiles': 'reads its arguments or data from a stream through a cursor',
     'schedule_next_wave_event': 'reads its arguments or data from a stream through a cursor',
     'start_timed_spawn_script': 'reads its arguments or data from a stream through a cursor',
     'start_text_display': 'reads its arguments or data from a stream through a cursor',
