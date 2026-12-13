@@ -557,9 +557,11 @@ goes in one of those, and the C is written again. What it takes depends on what 
   (the programs, compiled and run, give the same values), and exits with 0 when everything holds; those with a
   `--broken` switch show they fail on a wrong version.
 - **After any of them**, the proof is the same: build the C (`cmake --build build/frames --config Release`), `py tools/check_scenarios.py --video --sound --bin build/frames/bin --out build/frames/scenarios`
-  (the 22 scenarios the same as the reference in state, picture and sound, every frame), `py tools/check_structure.py`
-  (0 problems in the structurings), and the report; when a round took something away, `py tools/noise_report.py
-  --save` writes the new baseline, and a count that went up makes the report fail until it is saved on purpose.
+  (the 22 scenarios the same as the reference in state, picture and sound, every frame),
+  `py -u tools/check_structure.py build/structure_out` (0 problems in the 68000's structurings) and
+  `py -u tools/check_structure.py build/structure_sound_out --sound` (the Z80's), which write the C into those folders
+  and not into `src/`, and the report; when a round took something away, `py tools/noise_report.py --save` writes the
+  new baseline, and a count that went up makes the report fail until it is saved on purpose.
 
 The cache can be made again whenever it is in doubt: `$env:ARCADE_ANALYSIS_CACHE = 'refresh'` for one run, or delete
 `build/cache/`.

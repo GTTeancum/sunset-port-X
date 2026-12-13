@@ -2,9 +2,9 @@
 Name:        decompile.py
 Description: runs the shared core's decompile.py (tools/core) for this game: the 68000 program as readable C in
              src/, with the names of symbols.txt
-Version:     0.2.1
+Version:     0.2.2
 Created:     21-11-2026
-Modified:    30-11-2026
+Modified:    12-12-2026
 Author:      Sebastian Toyos
 
 The script is the core's (arcade-decomp, which tools/core holds); tools/game_profile.py tells it about this game
@@ -27,27 +27,7 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parent
 sys.path[:0] = [str(TOOLS / "core"), str(TOOLS)]
 
-import game_profile  # noqa: E402
 import register_calls  # noqa: E402
-from m68000 import function  # noqa: E402
 
-_EXTRA = {}
-_analysis_targets = function.Found.targets
-
-
-def targets(self, address):
-    """The analysis's targets of a call through a register, and register_calls.py's of those the profile gives"""
-    found = _analysis_targets(self, address)
-    if address not in game_profile.REGISTER_CALLS:
-        return found
-    if not _EXTRA:
-        _EXTRA.update(register_calls.resolve(self.image))
-    missing = [target for target in _EXTRA[address] if target not in self.instructions]
-    if missing:
-        raise SystemExit(f"register_calls.py: {address:06X} goes to " + " ".join(f"{t:06X}" for t in missing)
-                         + ", where the analysis finds no instruction")
-    return sorted(set(found) | set(_EXTRA[address]))
-
-
-function.Found.targets = targets
+register_calls.add_to_analysis()
 runpy.run_path(str(TOOLS / "core" / "decompile.py"), run_name="__main__")
