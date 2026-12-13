@@ -3,7 +3,7 @@
  *    Description: the game's variables, tables, board registers and structures
  *    Version:     0.1.0
  *    Created:     29-11-2026
- *    Modified:    10-12-2026
+ *    Modified:    12-12-2026
  *    Author:      Sebastian Toyos
  *
  *    Sunset Riders (arcade, Konami 1991): the game's 68000 program decompiled into C by
@@ -845,10 +845,10 @@
 #define tile_fetch_step RAM16(tile_fetch_step_ADDRESS)
 #define tile_fetch_offset_ADDRESS 0x106108u
 #define tile_fetch_offset RAM16(tile_fetch_offset_ADDRESS)
-#define layer_a_object_list_ADDRESS 0x10610Cu
-#define layer_a_object_list RAM32(layer_a_object_list_ADDRESS)
-#define layer_b_object_list_ADDRESS 0x106110u
-#define layer_b_object_list RAM32(layer_b_object_list_ADDRESS)
+#define layer_a_animated_tile_list_ADDRESS 0x10610Cu
+#define layer_a_animated_tile_list RAM32(layer_a_animated_tile_list_ADDRESS)
+#define layer_b_animated_tile_list_ADDRESS 0x106110u
+#define layer_b_animated_tile_list RAM32(layer_b_animated_tile_list_ADDRESS)
 #define layer_a_rate_step_ADDRESS 0x106114u
 #define layer_a_rate_step RAM16S(layer_a_rate_step_ADDRESS)
 #define layer_b_rate_step_ADDRESS 0x106116u
@@ -991,8 +991,8 @@
 #define bonus_stage_timer RAM16S(bonus_stage_timer_ADDRESS)
 #define boss_objects_ADDRESS 0x1061C0u
 #define boss_objects(index) RAM32(boss_objects_ADDRESS + (index) * 4u)
-#define sprite_pair_slots_ADDRESS 0x1061D8u
-#define sprite_pair_slots RAM8(sprite_pair_slots_ADDRESS)
+#define animated_tile_slots_ADDRESS 0x1061D8u
+#define animated_tile_slots RAM8(animated_tile_slots_ADDRESS)
 #define settings_write_status_ADDRESS 0x106200u
 #define settings_write_status RAM8(settings_write_status_ADDRESS)
 #define settings_write_wait_ADDRESS 0x106201u
@@ -12409,24 +12409,24 @@ extern const void *palette_table_06d6c0_data;
 #define player_entrance_positions_last_stage_ADDRESS 0x0682FEu
 #define horse_rider_run_sprite_codes_ADDRESS 0x06837Eu
 #define horse_rider_run_sprite_codes_other_character_ADDRESS 0x06838Au
-#define area_records_0_objects_0_ADDRESS 0x068396u
-#define area_records_0_objects_1_ADDRESS 0x068398u
-#define area_records_1_objects_0_ADDRESS 0x06839Au
-#define area_records_1_objects_1_ADDRESS 0x06839Cu
-#define area_records_2_objects_0_ADDRESS 0x068446u
-#define area_records_2_objects_1_ADDRESS 0x068448u
-#define area_records_3_objects_0_ADDRESS 0x06844Au
-#define area_records_3_objects_1_ADDRESS 0x06844Cu
-#define area_records_4_objects_0_ADDRESS 0x06844Eu
-#define area_records_4_objects_1_ADDRESS 0x0684E8u
-#define area_records_5_objects_0_ADDRESS 0x0684EAu
-#define area_records_5_objects_1_ADDRESS 0x0684FCu
-#define area_records_6_objects_0_ADDRESS 0x0684FEu
-#define area_records_6_objects_1_ADDRESS 0x068988u
-#define area_records_7_objects_0_ADDRESS 0x06898Au
-#define area_records_7_objects_1_ADDRESS 0x06898Cu
-#define layer_b_sprite_pair_templates_ADDRESS 0x068996u
-#define sprite_batch_tile_row_pointers_ADDRESS 0x068BE4u
+#define area_records_0_animated_tiles_0_ADDRESS 0x068396u
+#define area_records_0_animated_tiles_1_ADDRESS 0x068398u
+#define area_records_1_animated_tiles_0_ADDRESS 0x06839Au
+#define area_records_1_animated_tiles_1_ADDRESS 0x06839Cu
+#define area_records_2_animated_tiles_0_ADDRESS 0x068446u
+#define area_records_2_animated_tiles_1_ADDRESS 0x068448u
+#define area_records_3_animated_tiles_0_ADDRESS 0x06844Au
+#define area_records_3_animated_tiles_1_ADDRESS 0x06844Cu
+#define area_records_4_animated_tiles_0_ADDRESS 0x06844Eu
+#define area_records_4_animated_tiles_1_ADDRESS 0x0684E8u
+#define area_records_5_animated_tiles_0_ADDRESS 0x0684EAu
+#define area_records_5_animated_tiles_1_ADDRESS 0x0684FCu
+#define area_records_6_animated_tiles_0_ADDRESS 0x0684FEu
+#define area_records_6_animated_tiles_1_ADDRESS 0x068988u
+#define area_records_7_animated_tiles_0_ADDRESS 0x06898Au
+#define area_records_7_animated_tiles_1_ADDRESS 0x06898Cu
+#define animated_tile_batches_ADDRESS 0x068996u
+#define animated_tile_scripts_ADDRESS 0x068BE4u
 #define area_records_ADDRESS 0x06917Au
 #define area_records_0_ADDRESS 0x06919Au
 #define area_records_1_ADDRESS 0x06920Cu
@@ -14280,9 +14280,9 @@ struct initials_entry
 	uint8_t cursor;
 };
 
-struct sprite_pair_slot
+struct animated_tile_slot
 {
-	uint32_t command_pointer;
+	uint32_t script_pointer;
 	uint16_t tile_position;
 	uint16_t y;
 	uint16_t x;
@@ -14305,8 +14305,8 @@ struct stage_record
 	uint32_t a_palette_base;
 	uint32_t b_tile_base;
 	uint32_t a_tile_base;
-	uint32_t b_object_list;
-	uint32_t a_object_list;
+	uint32_t b_animated_tile_list;
+	uint32_t a_animated_tile_list;
 	uint8_t b_wrap_four;
 	uint8_t b_wrap_three;
 	uint8_t b_wrap_two;
@@ -14490,9 +14490,16 @@ struct protection_bank_map_pointer
 	uint32_t map;
 };
 
-struct sprite_pair_batch
+struct animated_tile_batch
 {
-	uint16_t entries_less_one;
+	uint16_t blocks_less_one;
+};
+
+struct animated_tile_block
+{
+	uint16_t script_offset;
+	uint16_t y_offset;
+	uint16_t x_offset;
 };
 
 struct direction_step
@@ -14826,7 +14833,7 @@ _Static_assert(sizeof(struct wave_slot) == 0x20, "struct wave_slot has the size 
 _Static_assert(sizeof(struct colour_cycle) == 0xA, "struct colour_cycle has the size of the game's blocks");
 _Static_assert(sizeof(struct high_score) == 0x8, "struct high_score has the size of the game's blocks");
 _Static_assert(sizeof(struct initials_entry) == 0x5, "struct initials_entry has the size of the game's blocks");
-_Static_assert(sizeof(struct sprite_pair_slot) == 0xC, "struct sprite_pair_slot has the size of the game's blocks");
+_Static_assert(sizeof(struct animated_tile_slot) == 0xC, "struct animated_tile_slot has the size of the game's blocks");
 _Static_assert(sizeof(struct tile_slot) == 0x10, "struct tile_slot has the size of the game's blocks");
 _Static_assert(sizeof(struct stage_record) == 0x72, "struct stage_record has the size of the program ROM's records");
 _Static_assert(sizeof(struct wave_record) == 0x8, "struct wave_record has the size of the program ROM's records");
@@ -14844,7 +14851,8 @@ _Static_assert(sizeof(struct protection_scene_routine) == 0x4, "struct protectio
 _Static_assert(sizeof(struct protection_map_set) == 0xC, "struct protection_map_set has the size of the program ROM's records");
 _Static_assert(sizeof(struct protection_bank_map) == 0x6, "struct protection_bank_map has the size of the program ROM's records");
 _Static_assert(sizeof(struct protection_bank_map_pointer) == 0x4, "struct protection_bank_map_pointer has the size of the program ROM's records");
-_Static_assert(sizeof(struct sprite_pair_batch) == 0x2, "struct sprite_pair_batch has the size of the program ROM's records");
+_Static_assert(sizeof(struct animated_tile_batch) == 0x2, "struct animated_tile_batch has the size of the program ROM's records");
+_Static_assert(sizeof(struct animated_tile_block) == 0x6, "struct animated_tile_block has the size of the program ROM's records");
 _Static_assert(sizeof(struct direction_step) == 0x2, "struct direction_step has the size of the program ROM's records");
 _Static_assert(sizeof(struct unit_vector) == 0x4, "struct unit_vector has the size of the program ROM's records");
 _Static_assert(sizeof(struct spawn_delay_pair) == 0x2, "struct spawn_delay_pair has the size of the program ROM's records");
@@ -14895,7 +14903,7 @@ _Static_assert(sizeof(struct colour_cycle_list) == 0x2, "struct colour_cycle_lis
 #define COLOUR_CYCLE(address) ((struct colour_cycle *)ram((address), sizeof(struct colour_cycle)))
 #define HIGH_SCORE(address) ((struct high_score *)ram((address), sizeof(struct high_score)))
 #define INITIALS_ENTRY(address) ((struct initials_entry *)ram((address), sizeof(struct initials_entry)))
-#define SPRITE_PAIR_SLOT(address) ((struct sprite_pair_slot *)ram((address), sizeof(struct sprite_pair_slot)))
+#define ANIMATED_TILE_SLOT(address) ((struct animated_tile_slot *)ram((address), sizeof(struct animated_tile_slot)))
 #define TILE_SLOT(address) ((struct tile_slot *)ram((address), sizeof(struct tile_slot)))
 #define STAGE_RECORD(address) ((const struct stage_record *)data_record((address), sizeof(struct stage_record)))
 #define WAVE_RECORD(address) ((const struct wave_record *)data_record((address), sizeof(struct wave_record)))
@@ -14949,7 +14957,8 @@ _Static_assert(sizeof(struct colour_cycle_list) == 0x2, "struct colour_cycle_lis
 #define PROTECTION_MAP_SET(address) ((const struct protection_map_set *)data_record((address), sizeof(struct protection_map_set)))
 #define PROTECTION_BANK_MAP(address) ((const struct protection_bank_map *)data_record((address), sizeof(struct protection_bank_map)))
 #define PROTECTION_BANK_MAP_POINTER(address) ((const struct protection_bank_map_pointer *)data_record((address), sizeof(struct protection_bank_map_pointer)))
-#define SPRITE_PAIR_BATCH(address) ((const struct sprite_pair_batch *)data_record((address), sizeof(struct sprite_pair_batch)))
+#define ANIMATED_TILE_BATCH(address) ((const struct animated_tile_batch *)data_record((address), sizeof(struct animated_tile_batch)))
+#define ANIMATED_TILE_BLOCK(address) ((const struct animated_tile_block *)data_record((address), sizeof(struct animated_tile_block)))
 #define TILE_MAP_WORD_BYTE(address) (*(const uint8_t *)data_record((address), 1))
 #define TILE_MAP_WORD_BYTE_16(address) (*(const uint16_t *)data_record((address), 2))
 #define TILE_MAP_WORD_BYTE_32(address) (*(const uint32_t *)data_record((address), 4))
@@ -15069,7 +15078,6 @@ extern const void *player_shot_part_nudges_data;
 extern const void *player_shot_part_spreads_data;
 #define player_shot_part_spreads ((const struct player_shot_part_spread *)(player_shot_part_spreads_data))
 #define OBJECT_ADDRESS(n) (0x180000u + (n) * 0x80u)    /* the 128 of them, from 0 */
-#define SPRITE_PAIR_SLOT_ADDRESS(n) (0x1061D8u + (n) * 0xCu)    /* the 46 of them, from 0 */
 #define TILE_SLOT_ADDRESS(n) (0x105300u + (n) * 0x10u)    /* the 80 of them, from 0 */
 #define PLAYER_RECORD_ADDRESS(n) (0x104200u + (n) * 0x40u)    /* the 4 of them, from 0 */
 #define PLAYER_CHARACTER_ADDRESS(n) (0x1041A4u + (n) * 0x1u)    /* the 4 of them, from 0 */

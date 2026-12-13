@@ -3,7 +3,7 @@
  *    Description: the stage's scroll and camera
  *    Version:     0.1.0
  *    Created:     29-11-2026
- *    Modified:    10-12-2026
+ *    Modified:    12-12-2026
  *    Author:      Sebastian Toyos
  *
  *    Sunset Riders (arcade, Konami 1991): the game's 68000 program decompiled into C by
@@ -479,9 +479,9 @@ void load_stage_record(void)
 	record_pointer++;
 	layer_b_wrap_four = STAGE_RECORD(record_pointer - 0x59u)->b_wrap_four;
 	record_pointer++;
-	layer_a_object_list = STAGE_RECORD(record_pointer - 0x5Au)->a_object_list;
+	layer_a_animated_tile_list = STAGE_RECORD(record_pointer - 0x5Au)->a_animated_tile_list;
 	record_pointer += 4u;
-	layer_b_object_list = STAGE_RECORD(record_pointer - 0x5Eu)->b_object_list;
+	layer_b_animated_tile_list = STAGE_RECORD(record_pointer - 0x5Eu)->b_animated_tile_list;
 	record_pointer += 4u;
 	layer_a_tile_base = STAGE_RECORD(record_pointer - 0x62u)->a_tile_base;
 	record_pointer += 4u;
@@ -568,9 +568,9 @@ void render_scroll_and_camera(uint32_t *p_scroll_command_byte, uint32_t *p_flipp
 	uint32_t axis_value = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
 	uint8_t prompt_countdown = 0;
 
-	place_layer_a_objects(p_camera_x, p_camera_y, p_horizontal_speed, p_source_table);
-	place_layer_b_objects(p_camera_x, p_camera_y, p_horizontal_speed, p_source_table);
-	scroll_camera_layer_rows(p_camera_x, p_camera_y, p_horizontal_speed, p_source_table);
+	place_layer_a_animated_tiles(p_camera_x, p_camera_y, p_horizontal_speed, p_source_table);
+	place_layer_b_animated_tiles(p_camera_x, p_camera_y, p_horizontal_speed, p_source_table);
+	update_animated_tiles(p_camera_x, p_camera_y, p_horizontal_speed, p_source_table);
 	update_camera_scroll(p_camera_x, p_camera_y, p_vertical_speed, p_horizontal_speed);
 	update_vertical_camera_scroll(p_camera_x, p_camera_y, p_vertical_speed, p_horizontal_speed);
 	render_normal_scroll_layer(&ignored, &ignored_2, p_camera_x, p_camera_y, p_vertical_speed, p_horizontal_speed, &ignored_3, p_source_table, &ignored_4);
@@ -1229,261 +1229,265 @@ void set_object_terrain_flags_by_kind(uint8_t state_and_flags, uint16_t animatio
 	probe_tile_kind_0_15 = anim_state;
 }
 
-/* Walks the 46 scroll slots of sprite_pair_slots: each active slot is moved with its layer's scroll and
-   deactivated once it leaves the kept range, otherwise (unless push_scroll_mode bit 7 is set) its delay
-   counter ticks down and at zero the slot runs its next text-layer row command. */
-void scroll_camera_layer_rows(uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_row_offset, uint32_t *p_source_table)
+/* Moves the animated tiles on a frame: each of the 46 animated_tile_slots in use goes with its layer's
+   scroll and is freed once its block is out of the kept range; otherwise (unless push_scroll_mode has
+   bit 7 set) its delay counts down and, when it runs out, step_animated_tile_script runs the next step
+   of its script. */
+void update_animated_tiles(uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_layer_entry_offset, uint32_t *p_metatile_table)
 {
-	uint32_t carry = 0;
+	uint32_t still_kept = 0;
 	uint16_t count = 0;
-	uint32_t camera_state_pointer = 0;
-	uint8_t slot_delay = 0;
+	uint32_t slot = 0;
+	uint8_t delay = 0;
 	uint16_t slots_left = 0;
 
-	camera_state_pointer = SPRITE_PAIR_SLOT_ADDRESS(0);
+	slot = animated_tile_slots_ADDRESS;
 	count = 0x2Du;
 	do
 	{
-		if (SPRITE_PAIR_SLOT(camera_state_pointer)->layer != 0u)
+		if (ANIMATED_TILE_SLOT(slot)->layer != 0u)
 		{
-			update_camera_position(camera_state_pointer);
-			carry = check_camera_x_bounds(camera_state_pointer);
-			if (carry == 0u)
-				SPRITE_PAIR_SLOT(camera_state_pointer)->layer = 0u;
+			scroll_animated_tile_slot(slot);
+			still_kept = check_animated_tile_x_bounds(slot);
+			if (still_kept == 0u)
+				ANIMATED_TILE_SLOT(slot)->layer = 0u;
 			else
 			{
-				carry = check_camera_y_bounds(camera_state_pointer);
-				if (carry == 0u)
-					SPRITE_PAIR_SLOT(camera_state_pointer)->layer = 0u;
+				still_kept = check_animated_tile_y_bounds(slot);
+				if (still_kept == 0u)
+					ANIMATED_TILE_SLOT(slot)->layer = 0u;
 				else if ((push_scroll_mode & 0x80u) == 0u)
 				{
-					slot_delay = SPRITE_PAIR_SLOT(camera_state_pointer)->delay;
-					SPRITE_PAIR_SLOT(camera_state_pointer)->delay = slot_delay - 1u;
-					if (slot_delay == 1u)
-						advance_text_layer_row(camera_state_pointer, p_colour_a, p_colour_b, p_row_offset, p_source_table);
+					delay = ANIMATED_TILE_SLOT(slot)->delay;
+					ANIMATED_TILE_SLOT(slot)->delay = delay - 1u;
+					if (delay == 1u)
+						step_animated_tile_script(slot, p_flags_or_x, p_delay_or_y, p_layer_entry_offset, p_metatile_table);
 				}
 			}
 		}
-		camera_state_pointer += 0xCu;
+		slot += 0xCu;
 		slots_left = count - 1u;
 		count = slots_left;
 	} while (slots_left != 0xFFFFu);
-	nearby_player = camera_state_pointer;
+	nearby_player = slot;
 }
 
-/* Returns 1 while the scroll slot's X position is still inside the kept range and 0 once it has scrolled
-   out, testing the edge that depends on the sign of its layer's horizontal speed (layer A when the
-   slot's first byte is 1, otherwise layer B). */
-uint32_t check_camera_x_bounds(uint32_t camera_record)
+/* Returns 1 while an animated tile's x is within the kept range and 0 once it has scrolled out, by the x
+   speed of its layer (A when the slot's layer is 1, otherwise B): moving one way the x must be at least
+   0x60, the other way (a negative speed) below 0x1C0, and with the layer still it is always kept. */
+uint32_t check_animated_tile_x_bounds(uint32_t slot)
 {
-	uint32_t carry = 0;
+	uint32_t still_kept = 0;
 	uint16_t relative_x = 0;
 
-	relative_x = (uint16_t)(SPRITE_PAIR_SLOT(camera_record)->x - 0x60u);
-	if (SPRITE_PAIR_SLOT(camera_record)->layer != 1u)
+	relative_x = (uint16_t)(ANIMATED_TILE_SLOT(slot)->x - 0x60u);
+	if (ANIMATED_TILE_SLOT(slot)->layer != 1u)
 	{
 		if ((int16_t)(uint16_t)(layer_b_speed_x >> 16u) < 0)
 		{
 			if ((int16_t)relative_x < 0)
 			{
-				carry = 1u;
+				still_kept = 1u;
 				second_probe_x_0_15 = relative_x & 0xFF00u;
-				return carry;
+				return still_kept;
 			}
-			carry = relative_x < 0x160u;
+			still_kept = relative_x < 0x160u;
 			second_probe_x_0_15 = relative_x & 0xFF00u;
-			return carry;
+			return still_kept;
 		}
 		if ((uint16_t)(layer_b_speed_x >> 16u) == 0u)
 		{
-			carry = 1u;
+			still_kept = 1u;
 			second_probe_x_0_15 = relative_x & 0xFF00u;
-			return carry;
+			return still_kept;
 		}
 		if ((int16_t)relative_x < 0)
 		{
-			carry = 0u;
+			still_kept = 0u;
 			second_probe_x_0_15 = relative_x & 0xFF00u;
-			return carry;
+			return still_kept;
 		}
-		carry = 1u;
+		still_kept = 1u;
 		second_probe_x_0_15 = relative_x & 0xFF00u;
-		return carry;
+		return still_kept;
 	}
 	if ((int16_t)(uint16_t)(layer_a_speed_x >> 16u) >= 0)
 	{
 		if ((uint16_t)(layer_a_speed_x >> 16u) == 0u || (int16_t)relative_x >= 0)
 		{
-			carry = 1u;
+			still_kept = 1u;
 			second_probe_x_0_15 = relative_x & 0xFF00u;
-			return carry;
+			return still_kept;
 		}
-		carry = 0u;
+		still_kept = 0u;
 		second_probe_x_0_15 = relative_x & 0xFF00u;
-		return carry;
+		return still_kept;
 	}
 	if ((int16_t)relative_x < 0)
 	{
-		carry = 1u;
+		still_kept = 1u;
 		second_probe_x_0_15 = relative_x & 0xFF00u;
-		return carry;
+		return still_kept;
 	}
-	carry = relative_x < 0x160u;
+	still_kept = relative_x < 0x160u;
 	second_probe_x_0_15 = relative_x & 0xFF00u;
-	return carry;
+	return still_kept;
 }
 
-/* Returns 1 while the scroll slot's Y position is still inside the kept range and 0 once it is out: with
-   a non-negative vertical speed of its layer (A when the slot's first byte is 1, otherwise B) the Y must
-   be at least 16, with a negative speed it must be negative or below 224. */
-uint32_t check_camera_y_bounds(uint32_t camera_record)
+/* Returns 1 while an animated tile's y is within the kept range and 0 once it has scrolled out, by the y
+   speed of its layer (A when the slot's layer is 1, otherwise B): with a speed of 0 or more the y must
+   be at least 0x10, with a negative one it must be negative or below 0xE0. */
+uint32_t check_animated_tile_y_bounds(uint32_t slot)
 {
-	uint32_t camera_can_scroll = 0;
-	uint16_t camera_y_position = 0;
+	uint32_t still_kept = 0;
+	uint16_t y = 0;
 
-	camera_y_position = SPRITE_PAIR_SLOT(camera_record)->y;
-	if (SPRITE_PAIR_SLOT(camera_record)->layer != 1u)
+	y = ANIMATED_TILE_SLOT(slot)->y;
+	if (ANIMATED_TILE_SLOT(slot)->layer != 1u)
 	{
 		if ((int16_t)(uint16_t)(layer_b_speed_y >> 16u) >= 0)
 		{
-			if ((int16_t)camera_y_position < 0 || camera_y_position < 0x10u)
+			if ((int16_t)y < 0 || y < 0x10u)
 			{
-				camera_can_scroll = 0u;
-				second_probe_x_0_15 = camera_y_position & 0xFF00u;
-				return camera_can_scroll;
+				still_kept = 0u;
+				second_probe_x_0_15 = y & 0xFF00u;
+				return still_kept;
 			}
-			camera_can_scroll = 1u;
-			second_probe_x_0_15 = camera_y_position & 0xFF00u;
-			return camera_can_scroll;
+			still_kept = 1u;
+			second_probe_x_0_15 = y & 0xFF00u;
+			return still_kept;
 		}
-		if ((int16_t)camera_y_position < 0)
+		if ((int16_t)y < 0)
 		{
-			camera_can_scroll = 1u;
-			second_probe_x_0_15 = camera_y_position & 0xFF00u;
-			return camera_can_scroll;
+			still_kept = 1u;
+			second_probe_x_0_15 = y & 0xFF00u;
+			return still_kept;
 		}
-		camera_can_scroll = camera_y_position < 0xE0u;
-		second_probe_x_0_15 = camera_y_position & 0xFF00u;
-		return camera_can_scroll;
+		still_kept = y < 0xE0u;
+		second_probe_x_0_15 = y & 0xFF00u;
+		return still_kept;
 	}
 	if ((int16_t)(uint16_t)(layer_a_speed_y >> 16u) >= 0)
 	{
-		if ((int16_t)camera_y_position < 0 || camera_y_position < 0x10u)
+		if ((int16_t)y < 0 || y < 0x10u)
 		{
-			camera_can_scroll = 0u;
-			second_probe_x_0_15 = camera_y_position & 0xFF00u;
-			return camera_can_scroll;
+			still_kept = 0u;
+			second_probe_x_0_15 = y & 0xFF00u;
+			return still_kept;
 		}
-		camera_can_scroll = 1u;
-		second_probe_x_0_15 = camera_y_position & 0xFF00u;
-		return camera_can_scroll;
+		still_kept = 1u;
+		second_probe_x_0_15 = y & 0xFF00u;
+		return still_kept;
 	}
-	if ((int16_t)camera_y_position < 0)
+	if ((int16_t)y < 0)
 	{
-		camera_can_scroll = 1u;
-		second_probe_x_0_15 = camera_y_position & 0xFF00u;
-		return camera_can_scroll;
+		still_kept = 1u;
+		second_probe_x_0_15 = y & 0xFF00u;
+		return still_kept;
 	}
-	camera_can_scroll = camera_y_position < 0xE0u;
-	second_probe_x_0_15 = camera_y_position & 0xFF00u;
-	return camera_can_scroll;
+	still_kept = y < 0xE0u;
+	second_probe_x_0_15 = y & 0xFF00u;
+	return still_kept;
 }
 
-/* Runs the scroll slot's next script command: the first byte holds flags (bit 7 ends, bit 6 jumps to a
-   pointer), the second byte becomes the slot's delay counter; otherwise, if the slot is in range, it
-   copies the metatile block at the slot's position into the layer's tile RAM, and out-of-range commands
-   are skipped. */
-void advance_text_layer_row(uint32_t layer_state, uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_row_offset, uint32_t *p_source_table)
+/* Runs the next step of an animated tile's script: a byte of flags, a byte of delay and the number of a
+   metatile. Flag bit 7 ends the script (none of the game's has it) and bit 6 goes on at the address that
+   follows; otherwise the slot takes the delay and the metatile, 4 by 4 tiles, is copied to the block's
+   place in the layer's page of the tile RAM, worked out from its x and y the first time and kept in the
+   slot. A block whose x is 0x200 or more, or whose y is outside 0x20-0xFF, is not written: the step goes
+   by. */
+void step_animated_tile_script(uint32_t slot, uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_layer_entry_offset, uint32_t *p_metatile_table)
 {
 	uint8_t y = 0;
 	uint16_t x = 0;
-	uint32_t destination = 0, ignored = 0, ignored_2 = 0, layer_page_tile_address = 0, slot_tile_ram_address = 0, table = 0, text_command_pointer = 0, tile_ram_base_address = 0, tile_ram_position = 0;
-	uint32_t saved_layer_state = 0;
+	uint32_t block_tile_address = 0, destination = 0, ignored = 0, ignored_2 = 0, layer_entry = 0, layer_page_end = 0, script_pointer = 0, slot_tile_ram_address = 0, table = 0;
+	uint32_t saved_slot = 0;
 
-	text_command_pointer = SPRITE_PAIR_SLOT(layer_state)->command_pointer;
+	script_pointer = ANIMATED_TILE_SLOT(slot)->script_pointer;
 	for (;;)
 	{
-		*p_colour_a = (*p_colour_a & ~0xFFu) | mem_read8(text_command_pointer);
-		text_command_pointer++;
-		*p_colour_b = (*p_colour_b & ~0xFFu) | mem_read8(text_command_pointer);
-		text_command_pointer++;
-		if ((*p_colour_a & 0x80u) != 0u)
+		*p_flags_or_x = (*p_flags_or_x & ~0xFFu) | mem_read8(script_pointer);
+		script_pointer++;
+		*p_delay_or_y = (*p_delay_or_y & ~0xFFu) | mem_read8(script_pointer);
+		script_pointer++;
+		if ((*p_flags_or_x & 0x80u) != 0u)
 		{
 			return;
 		}
-		if ((*p_colour_a & 0x40u) == 0u)
+		if ((*p_flags_or_x & 0x40u) == 0u)
 			break;
-		text_command_pointer = mem_read32(text_command_pointer);
+		script_pointer = mem_read32(script_pointer);
 	}
-	SPRITE_PAIR_SLOT(layer_state)->delay = *p_colour_b;
-	if (SPRITE_PAIR_SLOT(layer_state)->layer != 1u)
+	ANIMATED_TILE_SLOT(slot)->delay = *p_delay_or_y;
+	if (ANIMATED_TILE_SLOT(slot)->layer != 1u)
 	{
-		tile_ram_base_address = TILE_RAM + 0x3000u;
-		*p_source_table = layer_b_map_data;
+		layer_page_end = TILE_RAM + 0x3000u;
+		*p_metatile_table = layer_b_map_data;
 	}
 	else
 	{
-		tile_ram_base_address = TILE_RAM + 0x2000u;
-		*p_source_table = layer_a_map_data;
+		layer_page_end = TILE_RAM + 0x2000u;
+		*p_metatile_table = layer_a_map_data;
 	}
-	*p_colour_a = (*p_colour_a & ~0xFFFFu) | SPRITE_PAIR_SLOT(layer_state)->x;
-	if ((uint16_t)*p_colour_a >= 0x200u)
+	*p_flags_or_x = (*p_flags_or_x & ~0xFFFFu) | ANIMATED_TILE_SLOT(slot)->x;
+	if ((uint16_t)*p_flags_or_x >= 0x200u)
 	{
-		SPRITE_PAIR_SLOT(layer_state)->command_pointer = text_command_pointer + 2u;
-		second_probe_x_0_15 = *p_colour_a & 0xFF00u;
+		ANIMATED_TILE_SLOT(slot)->script_pointer = script_pointer + 2u;
+		second_probe_x_0_15 = *p_flags_or_x & 0xFF00u;
 		return;
 	}
-	*p_colour_b = (*p_colour_b & ~0xFFFFu) | SPRITE_PAIR_SLOT(layer_state)->y;
-	*p_colour_b = (*p_colour_b & ~0xFFFFu) | (uint16_t)(*p_colour_b - 0x20u);
-	probe_tile_number_8_15 = *p_colour_b;
-	if ((uint16_t)*p_colour_b >= 0xE0u)
+	*p_delay_or_y = (*p_delay_or_y & ~0xFFFFu) | ANIMATED_TILE_SLOT(slot)->y;
+	*p_delay_or_y = (*p_delay_or_y & ~0xFFFFu) | (uint16_t)(*p_delay_or_y - 0x20u);
+	probe_tile_number_8_15 = *p_delay_or_y;
+	if ((uint16_t)*p_delay_or_y >= 0xE0u)
 	{
-		SPRITE_PAIR_SLOT(layer_state)->command_pointer = text_command_pointer + 2u;
-		second_probe_x_0_15 = *p_colour_a & 0xFF00u;
+		ANIMATED_TILE_SLOT(slot)->script_pointer = script_pointer + 2u;
+		second_probe_x_0_15 = *p_flags_or_x & 0xFF00u;
 		return;
 	}
-	if (SPRITE_PAIR_SLOT(layer_state)->tile_position == 0u)
+	if (ANIMATED_TILE_SLOT(slot)->tile_position == 0u)
 	{
-		saved_layer_state = layer_state;
-		x = SPRITE_PAIR_SLOT(layer_state)->x;
-		y = SPRITE_PAIR_SLOT(layer_state)->y;
-		*p_row_offset = SPRITE_PAIR_SLOT(layer_state)->layer;
-		*p_row_offset = (uint8_t)(*p_row_offset - 1u) * 0x14u;
-		tile_ram_position = scroll_layer_entries_ADDRESS + *p_row_offset;
-		destination = SCROLL_LAYER_ENTRY(tile_ram_position)->x_position_place;
-		tile_ram_position += 4u;
-		script_arguments = SCROLL_LAYER_ENTRY(tile_ram_position - 0x4u)->base_y_place;
-		layer_page_tile_address = SCROLL_LAYER_ENTRY(tile_ram_position - 0x4u)->page_start;
+		saved_slot = slot;
+		x = ANIMATED_TILE_SLOT(slot)->x;
+		y = ANIMATED_TILE_SLOT(slot)->y;
+		*p_layer_entry_offset = ANIMATED_TILE_SLOT(slot)->layer;
+		*p_layer_entry_offset = (uint8_t)(*p_layer_entry_offset - 1u) * 0x14u;
+		layer_entry = scroll_layer_entries_ADDRESS + *p_layer_entry_offset;
+		destination = SCROLL_LAYER_ENTRY(layer_entry)->x_position_place;
+		layer_entry += 4u;
+		script_arguments = SCROLL_LAYER_ENTRY(layer_entry - 0x4u)->base_y_place;
+		block_tile_address = SCROLL_LAYER_ENTRY(layer_entry - 0x4u)->page_start;
 		table = script_arguments;
-		calculate_tile_offset(x, y, table, &tile_ram_base_address, &destination, &layer_page_tile_address);
-		layer_state = saved_layer_state;
-		SPRITE_PAIR_SLOT(layer_state)->tile_position = layer_page_tile_address - 0x600000u;
+		calculate_tile_offset(x, y, table, &layer_page_end, &destination, &block_tile_address);
+		slot = saved_slot;
+		ANIMATED_TILE_SLOT(slot)->tile_position = block_tile_address - 0x600000u;
 	}
-	slot_tile_ram_address = SPRITE_PAIR_SLOT(layer_state)->tile_position + 0x600000u;
-	saved_layer_state = layer_state;
-	*p_colour_b = 2u;
+	slot_tile_ram_address = ANIMATED_TILE_SLOT(slot)->tile_position + 0x600000u;
+	saved_slot = slot;
+	*p_delay_or_y = 2u;
 	probe_tile_number_8_15 = 2u;
 	second_probe_x_0_15 = 0u;
-	*p_colour_a = 0u;
-	nearby_player = layer_state;
+	*p_flags_or_x = 0u;
+	nearby_player = slot;
 	tile_ram_cursor = slot_tile_ram_address;
 	probe_y_0_15 = 0u;
-	copy_metatile_block(tile_ram_base_address, *p_colour_a, *p_colour_b, slot_tile_ram_address, *p_source_table, p_row_offset, &ignored, &ignored_2, &text_command_pointer);
-	mem_write32(saved_layer_state + 8u, text_command_pointer);
+	copy_metatile_block(layer_page_end, *p_flags_or_x, *p_delay_or_y, slot_tile_ram_address, *p_metatile_table, p_layer_entry_offset, &ignored, &ignored_2, &script_pointer);
+	mem_write32(saved_slot + 8u, script_pointer);
 }
 
-/* Adds the vertical scroll of the slot's layer to the slot's Y and subtracts its horizontal scroll from
-   the slot's X (layer A when the slot's first byte is 1, otherwise layer B). */
-void update_camera_position(uint32_t camera_record)
+/* Moves an animated tile's slot with its layer's scroll this frame (A when the slot's layer is 1,
+   otherwise B): what the layer moved in y is added to the slot's y, and what it moved in x taken from
+   its x. */
+void scroll_animated_tile_slot(uint32_t slot)
 {
-	if (SPRITE_PAIR_SLOT(camera_record)->layer != 1u)
+	if (ANIMATED_TILE_SLOT(slot)->layer != 1u)
 	{
-		SPRITE_PAIR_SLOT(camera_record)->y += layer_b_moved_y;
-		SPRITE_PAIR_SLOT(camera_record)->x += 0u - layer_b_moved_x;
+		ANIMATED_TILE_SLOT(slot)->y += layer_b_moved_y;
+		ANIMATED_TILE_SLOT(slot)->x += 0u - layer_b_moved_x;
 		return;
 	}
-	SPRITE_PAIR_SLOT(camera_record)->y += layer_a_moved_y;
-	SPRITE_PAIR_SLOT(camera_record)->x += 0u - layer_a_moved_x;
+	ANIMATED_TILE_SLOT(slot)->y += layer_a_moved_y;
+	ANIMATED_TILE_SLOT(slot)->x += 0u - layer_a_moved_x;
 }
 
 /* Unused: Dispatches to the current bonus stage sub-state handler: scene init, map cursor update, or

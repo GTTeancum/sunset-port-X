@@ -3,7 +3,7 @@
  *    Description: the sprites: the objects' sprite lists, blocks and their clearing
  *    Version:     0.1.0
  *    Created:     29-11-2026
- *    Modified:    10-12-2026
+ *    Modified:    12-12-2026
  *    Author:      Sebastian Toyos
  *
  *    Sunset Riders (arcade, Konami 1991): the game's 68000 program decompiled into C by
@@ -1825,256 +1825,259 @@ void idle_object_step(void)
 {
 }
 
-/* Starts the objects placed along layer A's scroll: for each entry of layer_a_object_list whose position
-   layer_a_progress has reached, decodes its x and y with decode_sprite_pair_entry and hands them to
-   draw_sprite_batch with flag 1, moving the list on, until an entry is still ahead or the decode fails. */
-void place_layer_a_objects(uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_flags, uint32_t *p_source_table)
+/* Starts layer A's animated tiles as the scroll reaches them: while layer_a_progress has come to the
+   next entry of layer_a_animated_tile_list (the progress it is due at, x, y and the offset of its
+   batch), read_animated_tile_entry reads it and start_animated_tile_batch puts the batch's blocks in the
+   slots, as layer 1's. An entry still ahead ends it, and so does one with no free slot, which stays next
+   in the list. */
+void place_layer_a_animated_tiles(uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_layer, uint32_t *p_metatile_table)
 {
 	uint32_t no_free_slot = 0;
-	uint16_t x_offset = 0;
-	uint32_t sprite_list_cursor = 0, sprite_pair_x_position = 0, sprite_pair_y_position = 0, table = 0;
-	uint16_t sprite_list_read_position = 0, sprite_list_end_position = 0;
+	uint16_t progress_to_entry = 0;
+	uint32_t batch = 0, batch_x = 0, batch_y = 0, list_cursor = 0;
+	uint16_t progress = 0, entry_progress = 0;
 
 	for (;;)
 	{
-		sprite_list_cursor = layer_a_object_list;
-		sprite_list_read_position = layer_a_progress;
-		sprite_list_end_position = mem_read16(sprite_list_cursor);
-		x_offset = (uint16_t)(sprite_list_end_position - sprite_list_read_position);
-		sprite_list_cursor += 2u;
-		if (sprite_list_read_position < sprite_list_end_position)
+		list_cursor = layer_a_animated_tile_list;
+		progress = layer_a_progress;
+		entry_progress = mem_read16(list_cursor);
+		progress_to_entry = (uint16_t)(entry_progress - progress);
+		list_cursor += 2u;
+		if (progress < entry_progress)
 			break;
-		decode_sprite_pair_entry(x_offset, &sprite_pair_x_position, &sprite_pair_y_position, &sprite_list_cursor, &no_free_slot);
+		read_animated_tile_entry(progress_to_entry, &batch_x, &batch_y, &list_cursor, &no_free_slot);
 		if (no_free_slot)
 			break;
-		layer_a_object_list = sprite_list_cursor;
-		*p_flags = 1u;
-		table = script_arguments;
-		draw_sprite_batch(*p_flags, sprite_pair_x_position, sprite_pair_y_position, table, p_colour_a, p_colour_b, p_source_table);
+		layer_a_animated_tile_list = list_cursor;
+		*p_layer = 1u;
+		batch = script_arguments;
+		start_animated_tile_batch(*p_layer, batch_x, batch_y, batch, p_flags_or_x, p_delay_or_y, p_metatile_table);
 	}
 }
 
-/* Starts the objects placed along layer B's scroll: for each entry of layer_b_object_list whose position
-   layer_b_progress has reached, decodes its x and y with decode_sprite_pair_entry and hands them to
-   draw_sprite_batch with flag 2, moving the list on, until an entry is still ahead or the decode fails. */
-void place_layer_b_objects(uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_flags, uint32_t *p_source_table)
+/* Starts layer B's animated tiles as the scroll reaches them: place_layer_a_animated_tiles with
+   layer_b_animated_tile_list and layer_b_progress, its blocks layer 2's. */
+void place_layer_b_animated_tiles(uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_layer, uint32_t *p_metatile_table)
 {
 	uint32_t no_free_slot = 0;
-	uint16_t x_offset = 0;
-	uint32_t object_list_cursor = 0, sprite_x_position = 0, sprite_y_position = 0, table = 0;
-	uint16_t current_scroll_position = 0, next_scroll_position = 0;
+	uint16_t progress_to_entry = 0;
+	uint32_t batch = 0, batch_x = 0, batch_y = 0, list_cursor = 0;
+	uint16_t progress = 0, entry_progress = 0;
 
 	for (;;)
 	{
-		object_list_cursor = layer_b_object_list;
-		current_scroll_position = (uint16_t)(layer_b_progress >> 16u);
-		next_scroll_position = mem_read16(object_list_cursor);
-		x_offset = (uint16_t)(next_scroll_position - current_scroll_position);
-		object_list_cursor += 2u;
-		if (current_scroll_position < next_scroll_position)
+		list_cursor = layer_b_animated_tile_list;
+		progress = (uint16_t)(layer_b_progress >> 16u);
+		entry_progress = mem_read16(list_cursor);
+		progress_to_entry = (uint16_t)(entry_progress - progress);
+		list_cursor += 2u;
+		if (progress < entry_progress)
 			break;
-		decode_sprite_pair_entry(x_offset, &sprite_y_position, &sprite_x_position, &object_list_cursor, &no_free_slot);
+		read_animated_tile_entry(progress_to_entry, &batch_x, &batch_y, &list_cursor, &no_free_slot);
 		if (no_free_slot)
 			break;
-		layer_b_object_list = object_list_cursor;
-		*p_flags = 2u;
-		table = script_arguments;
-		draw_sprite_batch(*p_flags, sprite_y_position, sprite_x_position, table, p_colour_a, p_colour_b, p_source_table);
+		layer_b_animated_tile_list = list_cursor;
+		*p_layer = 2u;
+		batch = script_arguments;
+		start_animated_tile_batch(*p_layer, batch_x, batch_y, batch, p_flags_or_x, p_delay_or_y, p_metatile_table);
 	}
 }
 
-/* Decodes one entry of a scroll layer's object list: reads its x and y, each corrected by how far the
-   layer has scrolled past the entry's trigger position when the layer moves on that axis, finds the
-   entry's batch record and leaves its pointer in script_arguments. Carry is set when sprite_pair_slots
-   has no free slot for it. */
-void decode_sprite_pair_entry(uint16_t x_offset, uint32_t *p_x_screen, uint32_t *p_y_screen, uint32_t *p_entry_pointer, uint32_t *p_no_free_slot)
+/* Reads what follows the progress in an entry of a layer's list of animated tiles: its x and y, each
+   moved by how far the scroll has gone past the entry when layer A moves on that axis (layer A's speeds,
+   for layer B's list too), and the offset of its batch in animated_tile_batches, whose address it leaves
+   in script_arguments. no_free_slot is set when animated_tile_slots has no free slot, or only the first
+   one for a batch of more than one block. */
+void read_animated_tile_entry(uint16_t progress_to_entry, uint32_t *p_batch_x, uint32_t *p_batch_y, uint32_t *p_entry_pointer, uint32_t *p_no_free_slot)
 {
-	uint16_t batch_entry_count = 0, count = 0, max_slot_scan_count = 0, slot_counter = 0, x_screen = 0, y_screen = 0;
-	uint32_t batch_record_pointer = 0, sprite_slot_pointer = 0;
+	uint16_t batch_blocks = 0, batch_x = 0, batch_y = 0, count = 0, max_slot_scan_count = 0, y_correction = 0;
+	uint32_t batch = 0, slot = 0;
 	uint16_t slot_count_remaining = 0, slots_remaining = 0;
 
-	x_screen = mem_read16(*p_entry_pointer);
-	slot_counter = x_offset;
+	batch_x = mem_read16(*p_entry_pointer);
+	y_correction = progress_to_entry;
 	*p_entry_pointer += 2u;
 	if ((uint16_t)(layer_a_speed_x >> 16u) != 0u)
 	{
 		if ((int16_t)(uint16_t)(layer_a_speed_x >> 16u) < 0)
-			x_offset = (uint16_t)(0u - x_offset);
-		x_screen += x_offset;
+			progress_to_entry = (uint16_t)(0u - progress_to_entry);
+		batch_x += progress_to_entry;
 	}
-	y_screen = mem_read16(*p_entry_pointer);
+	batch_y = mem_read16(*p_entry_pointer);
 	*p_entry_pointer += 2u;
 	if ((uint16_t)(layer_a_speed_y >> 16u) != 0u)
 	{
 		if ((int16_t)(uint16_t)(layer_a_speed_y >> 16u) < 0)
-			slot_counter = (uint16_t)(0u - slot_counter);
-		y_screen += slot_counter;
+			y_correction = (uint16_t)(0u - y_correction);
+		batch_y += y_correction;
 	}
-	batch_record_pointer = layer_b_sprite_pair_templates_ADDRESS + (int16_t)mem_read16(*p_entry_pointer);
-	batch_entry_count = SPRITE_PAIR_BATCH(batch_record_pointer)->entries_less_one;
-	batch_entry_count = (batch_entry_count & ~0xFFu) | (uint8_t)(batch_entry_count + 1u);
-	sprite_slot_pointer = SPRITE_PAIR_SLOT_ADDRESS(0);
+	batch = animated_tile_batches_ADDRESS + (int16_t)mem_read16(*p_entry_pointer);
+	batch_blocks = ANIMATED_TILE_BATCH(batch)->blocks_less_one;
+	batch_blocks = (batch_blocks & ~0xFFu) | (uint8_t)(batch_blocks + 1u);
+	slot = animated_tile_slots_ADDRESS;
 	max_slot_scan_count = 0x2Du;
 	*p_entry_pointer += 2u;
-	if (SPRITE_PAIR_SLOT(SPRITE_PAIR_SLOT_ADDRESS(0))->layer != 0u)
+	if (animated_tile_slots != 0u)
 	{
 		slot_count_remaining = max_slot_scan_count - 1u;
 		count = slot_count_remaining;
-		sprite_slot_pointer += 0xCu;
+		slot += 0xCu;
 		if (slot_count_remaining != 0xFFFFu)
 		{
 			for (;;)
 			{
 				*p_no_free_slot = 0u;
-				if (SPRITE_PAIR_SLOT(sprite_slot_pointer)->layer == 0u)
+				if (ANIMATED_TILE_SLOT(slot)->layer == 0u)
 					break;
 				slots_remaining = count - 1u;
 				count = slots_remaining;
-				sprite_slot_pointer += 0xCu;
+				slot += 0xCu;
 				if (slots_remaining == 0xFFFFu)
 				{
 					*p_no_free_slot = 1u;
 					break;
 				}
 			}
-			script_arguments = batch_record_pointer;
+			script_arguments = batch;
 		}
 		else
 		{
 			*p_no_free_slot = 1u;
-			script_arguments = batch_record_pointer;
+			script_arguments = batch;
 		}
 	}
 	else
 	{
-		*p_no_free_slot = batch_entry_count == 0u;
-		if (batch_entry_count == 1u)
-			script_arguments = batch_record_pointer;
+		*p_no_free_slot = batch_blocks == 0u;
+		if (batch_blocks == 1u)
+			script_arguments = batch;
 		else
 		{
 			slot_count_remaining = max_slot_scan_count - 1u;
 			count = slot_count_remaining;
-			sprite_slot_pointer += 0xCu;
+			slot += 0xCu;
 			if (slot_count_remaining != 0xFFFFu)
 			{
 				for (;;)
 				{
 					*p_no_free_slot = 0u;
-					if (SPRITE_PAIR_SLOT(sprite_slot_pointer)->layer == 0u)
+					if (ANIMATED_TILE_SLOT(slot)->layer == 0u)
 						break;
 					slots_remaining = count - 1u;
 					count = slots_remaining;
-					sprite_slot_pointer += 0xCu;
+					slot += 0xCu;
 					if (slots_remaining == 0xFFFFu)
 					{
 						*p_no_free_slot = 1u;
 						break;
 					}
 				}
-				script_arguments = batch_record_pointer;
+				script_arguments = batch;
 			}
 			else
 			{
 				*p_no_free_slot = 1u;
-				script_arguments = batch_record_pointer;
+				script_arguments = batch;
 			}
 		}
 	}
-	*p_x_screen = (*p_x_screen & 0xFFFF0000u) | x_screen;
-	*p_y_screen = (*p_y_screen & 0xFFFF0000u) | y_screen;
+	*p_batch_x = (*p_batch_x & 0xFFFF0000u) | batch_x;
+	*p_batch_y = (*p_batch_y & 0xFFFF0000u) | batch_y;
 }
 
-/* Places the entries of a sprite batch table into free sprite_pair_slots: each entry gets a cleared slot
-   holding the layer flags, the running x and y (each entry's offsets are added to the last one) and its
-   tile row pointer, and advance_text_layer_row is then run on the slot. */
-void draw_sprite_batch(uint8_t flags, uint16_t start_x, uint16_t start_y, uint32_t table, uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_source_table)
+/* Puts each block of a batch of animated tiles in a free one of animated_tile_slots: the slot, cleared,
+   takes the layer (1 A, 2 B), the block's x and y (the batch's plus the block's own) and its script, by
+   its offset in animated_tile_scripts, and step_animated_tile_script runs the script's first step. With
+   no slot free the block is left out. */
+void start_animated_tile_batch(uint8_t layer, uint16_t x, uint16_t y, uint32_t batch, uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_metatile_table)
 {
 	uint32_t table_full = 0;
 	uint16_t count = 0;
-	uint32_t ignored = 0, layer_state = 0, sprite_pair_slot = 0, tile_row_address = 0;
-	uint32_t stack = 0, saved_start_x = 0, saved_batch_flags = 0, saved_entry_count = 0, saved_batch_table = 0, saved_fetch_x_offset_16 = 0;
-	uint16_t remaining_entries = 0;
+	uint32_t ignored = 0, script_pointer = 0, slot = 0, stepped_slot = 0;
+	uint32_t saved_y = 0, saved_x = 0, saved_layer = 0, saved_block_count = 0, saved_block = 0, saved_fetch_x_offset_16 = 0;
+	uint16_t blocks_left = 0;
 
 	saved_fetch_x_offset_16 = fetch_x_offset_16_31;
-	count = SPRITE_PAIR_BATCH(table)->entries_less_one;
-	table += 2u;
+	count = ANIMATED_TILE_BATCH(batch)->blocks_less_one;
+	batch += 2u;
 	do
 	{
-		saved_entry_count = count;
-		saved_batch_flags = flags;
-		saved_start_x = start_x;
-		stack = start_y;
-		find_next_sprite_slot(&sprite_pair_slot, &table_full);
+		saved_block_count = count;
+		saved_layer = layer;
+		saved_x = x;
+		saved_y = y;
+		find_free_animated_tile_slot(&slot, &table_full);
 		if (table_full == 0u)
 		{
-			*p_source_table = clear_sprite_pair_slot(sprite_pair_slot);
-			SPRITE_PAIR_SLOT(sprite_pair_slot)->layer = flags;
-			start_x += SPRITE_PAIR_BATCH(table)->entries_less_one;
-			table += 2u;
-			start_y += SPRITE_PAIR_BATCH(table)->entries_less_one;
-			SPRITE_PAIR_SLOT(sprite_pair_slot)->x = start_x;
-			SPRITE_PAIR_SLOT(sprite_pair_slot)->y = start_y;
-			table += 2u;
-			tile_row_address = sprite_batch_tile_row_pointers_ADDRESS + (int16_t)SPRITE_PAIR_BATCH(table)->entries_less_one;
-			table += 2u;
-			saved_batch_table = table;
-			SPRITE_PAIR_SLOT(sprite_pair_slot)->command_pointer = tile_row_address;
-			layer_state = sprite_pair_slot;
-			script_arguments = table;
-			advance_text_layer_row(layer_state, p_colour_a, p_colour_b, &ignored, p_source_table);
-			table = saved_batch_table;
+			*p_metatile_table = clear_animated_tile_slot(slot);
+			ANIMATED_TILE_SLOT(slot)->layer = layer;
+			x += ANIMATED_TILE_BLOCK(batch)->x_offset;
+			batch += 2u;
+			y += ANIMATED_TILE_BLOCK(batch - 0x2u)->y_offset;
+			ANIMATED_TILE_SLOT(slot)->x = x;
+			ANIMATED_TILE_SLOT(slot)->y = y;
+			batch += 2u;
+			script_pointer = animated_tile_scripts_ADDRESS + (int16_t)ANIMATED_TILE_BLOCK(batch - 0x4u)->script_offset;
+			batch += 2u;
+			saved_block = batch;
+			ANIMATED_TILE_SLOT(slot)->script_pointer = script_pointer;
+			stepped_slot = slot;
+			script_arguments = batch;
+			step_animated_tile_script(stepped_slot, p_flags_or_x, p_delay_or_y, &ignored, p_metatile_table);
+			batch = saved_block;
 		}
-		flags = saved_batch_flags;
-		start_x = saved_start_x;
-		start_y = stack;
-		remaining_entries = saved_entry_count - 1u;
-		count = remaining_entries;
-	} while (remaining_entries != 0xFFFFu);
+		layer = saved_layer;
+		x = saved_x;
+		y = saved_y;
+		blocks_left = saved_block_count - 1u;
+		count = blocks_left;
+	} while (blocks_left != 0xFFFFu);
 	fetch_x_offset_16_31 = saved_fetch_x_offset_16;
-	script_arguments = table;
+	script_arguments = batch;
 }
 
-/* Scans the sprite table for the next free slot by checking each entry's byte for zero, up to the
-   table's capacity. */
-void find_next_sprite_slot(uint32_t *p_slot_pointer, uint32_t *p_table_full)
+/* Finds the first free one of the 46 animated_tile_slots, the one whose layer is 0, and hands back its
+   address; table_full is set when there is none. */
+void find_free_animated_tile_slot(uint32_t *p_slot, uint32_t *p_table_full)
 {
 	uint16_t count = 0;
 	uint16_t slots_remaining = 0;
 
-	*p_slot_pointer = SPRITE_PAIR_SLOT_ADDRESS(0);
+	*p_slot = animated_tile_slots_ADDRESS;
 	count = 0x2Du;
 	do
 	{
 		*p_table_full = 0u;
-		if (SPRITE_PAIR_SLOT(*p_slot_pointer)->layer == 0u)
+		if (ANIMATED_TILE_SLOT(*p_slot)->layer == 0u)
 		{
 			return;
 		}
 		slots_remaining = count - 1u;
 		count = slots_remaining;
-		*p_slot_pointer += 0xCu;
+		*p_slot += 0xCu;
 	} while (slots_remaining != 0xFFFFu);
 	*p_table_full = 1u;
 }
 
-/* Zeroes one whole twelve-byte entry of sprite_pair_slots and returns the address just past it. */
-uint32_t clear_sprite_pair_slot(uint32_t sprite_table)
+/* Zeroes the twelve bytes of an animated tile's slot and returns the address just past it. */
+uint32_t clear_animated_tile_slot(uint32_t slot)
 {
 	uint16_t count = 0;
-	uint32_t sprite_slot_address = 0;
+	uint32_t slot_cursor = 0;
 	uint16_t longs_left = 0;
 
-	sprite_slot_address = sprite_table;
+	slot_cursor = slot;
 	count = 2u;
 	do
 	{
-		mem_write16(sprite_slot_address + 2u, 0u);
-		mem_write16(sprite_slot_address, 0u);
+		mem_write16(slot_cursor + 2u, 0u);
+		mem_write16(slot_cursor, 0u);
 		longs_left = count - 1u;
 		count = longs_left;
-		sprite_slot_address += 4u;
+		slot_cursor += 4u;
 	} while (longs_left != 0xFFFFu);
-	return sprite_slot_address;
+	return slot_cursor;
 }
 
 /* Last step of the stage setup sequence: counts down substep_timer (set by the previous step) and on the

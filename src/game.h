@@ -3,7 +3,7 @@
  *    Description: prototypes of the game's functions and the addresses of the code it holds as values
  *    Version:     0.1.0
  *    Created:     29-11-2026
- *    Modified:    10-12-2026
+ *    Modified:    12-12-2026
  *    Author:      Sebastian Toyos
  *
  *    Sunset Riders (arcade, Konami 1991): the game's 68000 program decompiled into C by
@@ -4357,11 +4357,11 @@ void update_stage_scroll_sprite(uint32_t object, uint32_t *p_speed_flags, uint32
 void fetch_scroll_layer_line(uint32_t scroll_object, uint32_t *p_scroll_flags, uint32_t *p_map_base, uint32_t *p_tile_index, uint32_t *p_scroll_offset, uint32_t *p_tile_data, uint32_t *p_tile_data_table, uint32_t *p_tile_pattern_table);
 void fetch_scroll_line_with_speed(uint32_t scroll_object, uint32_t *p_scroll_flags, uint32_t *p_map_base, uint32_t *p_tile_index, uint32_t *p_tile_line, uint32_t *p_tile_position, uint32_t *p_tile_data_table, uint32_t *p_tile_pattern_table);
 void set_object_terrain_flags_by_kind(uint8_t state_and_flags, uint16_t animation_value, uint32_t object);
-void scroll_camera_layer_rows(uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_row_offset, uint32_t *p_source_table);
-uint32_t check_camera_x_bounds(uint32_t camera_record);
-uint32_t check_camera_y_bounds(uint32_t camera_record);
-void advance_text_layer_row(uint32_t layer_state, uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_row_offset, uint32_t *p_source_table);
-void update_camera_position(uint32_t camera_record);
+void update_animated_tiles(uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_layer_entry_offset, uint32_t *p_metatile_table);
+uint32_t check_animated_tile_x_bounds(uint32_t slot);
+uint32_t check_animated_tile_y_bounds(uint32_t slot);
+void step_animated_tile_script(uint32_t slot, uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_layer_entry_offset, uint32_t *p_metatile_table);
+void scroll_animated_tile_slot(uint32_t slot);
 void bonus_stage_subsubstep_dispatch_init_cursors_or_delay(void);
 
 /* stage/setup.c: a stage's set-up: its scenes, scenery and display */
@@ -5129,12 +5129,12 @@ uint32_t dispatch_type_minus_22(uint32_t return_value, uint16_t sub_type, uint32
 uint32_t load_type_minus_22_parts(uint32_t object);
 void restart_object_at_first_state(uint32_t object);
 void idle_object_step(void);
-void place_layer_a_objects(uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_flags, uint32_t *p_source_table);
-void place_layer_b_objects(uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_flags, uint32_t *p_source_table);
-void decode_sprite_pair_entry(uint16_t x_offset, uint32_t *p_x_screen, uint32_t *p_y_screen, uint32_t *p_entry_pointer, uint32_t *p_no_free_slot);
-void draw_sprite_batch(uint8_t flags, uint16_t start_x, uint16_t start_y, uint32_t table, uint32_t *p_colour_a, uint32_t *p_colour_b, uint32_t *p_source_table);
-void find_next_sprite_slot(uint32_t *p_slot_pointer, uint32_t *p_table_full);
-uint32_t clear_sprite_pair_slot(uint32_t sprite_table);
+void place_layer_a_animated_tiles(uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_layer, uint32_t *p_metatile_table);
+void place_layer_b_animated_tiles(uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_layer, uint32_t *p_metatile_table);
+void read_animated_tile_entry(uint16_t progress_to_entry, uint32_t *p_batch_x, uint32_t *p_batch_y, uint32_t *p_entry_pointer, uint32_t *p_no_free_slot);
+void start_animated_tile_batch(uint8_t layer, uint16_t x, uint16_t y, uint32_t batch, uint32_t *p_flags_or_x, uint32_t *p_delay_or_y, uint32_t *p_metatile_table);
+void find_free_animated_tile_slot(uint32_t *p_slot, uint32_t *p_table_full);
+uint32_t clear_animated_tile_slot(uint32_t slot);
 void wait_then_clear_boss_encounter_state(void);
 uint32_t dispatch_first_object_motion_step(void);
 uint32_t launch_first_object(void);

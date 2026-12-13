@@ -284,8 +284,10 @@ ATTRIBUTE_RECORD = 16
 ATTRIBUTE_WORDS = 0x05E9DA
 # the lists each record's +10 and +14 (-> $10608A, $10608E) and +90 and +94 (-> $10610C, $106110) point at, until a
 # position of FFFF: 14 bytes a step of the layer's scroll (04DF6C-04DFCA, 04E118-04E172, "cmpi.w #-$1, D3") and 8 an
-# object the area places (05CB9C-05CC04: a position, two words and a word offset into 068996's groups, not walked)
-AREA_LISTS = ((10, 14, "scroll steps"), (14, 14, "scroll steps"), (90, 8, "area objects"), (94, 8, "area objects"))
+# batch of animated tiles (05CB9C-05CC04: the scroll's progress it is due at, x, y and the offset of its batch in
+# 068996's, not walked)
+AREA_LISTS = ((10, 14, "scroll steps"), (14, 14, "scroll steps"), (90, 8, "area animated tiles"),
+              (94, 8, "area animated tiles"))
 END_OF_LIST = 0xFFFF
 # ---- palettes ----
 # a palette record (00D04E "move.w (A6)+, D4"): a word of bits, then for each of bits 0-3 it has, in their order, the
