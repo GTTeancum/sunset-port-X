@@ -2,14 +2,16 @@
 Name:        register_calls.py
 Description: where the 68000 program's calls through a register that the static analysis cannot follow go, from
              symbols.txt's tables and the data the assets name
-Version:     0.1.1
+Version:     0.2.0
 Created:     29-11-2026
-Modified:    07-12-2026
+Modified:    12-12-2026
 Author:      Sebastian Toyos
 
 The analysis follows a register to a table only when it loads the table's address itself; these calls take a
 handler from a record whose address the code keeps in memory (an object's field, a step list, a stream).
-game_profile.REGISTER_CALLS says, for each call, where its handlers are; resolve() gives the addresses.
+game_profile.REGISTER_CALLS says, for each call, where its handlers are; resolve() gives the addresses, and
+add_to_analysis() hands them to the core's analysis: every tool that runs the decompiler calls it first
+(tools/decompile.py, tools/check_structure.py).
 Usage: python tools/register_calls.py [rom folder] prints each call and its targets.
 """
 
@@ -162,6 +164,30 @@ def resolve(image):
                     targets.add(addr)
         results[call_address] = sorted(targets)
     return results
+
+
+def add_to_analysis():
+    """From here on the analysis's targets of a call through a register have resolve()'s beside them, for the calls the
+    profile gives"""
+    from m68000 import function
+
+    analysis_targets = function.Found.targets
+    resolved = None
+
+    def targets(self, address):
+        nonlocal resolved
+        found = analysis_targets(self, address)
+        if address not in game_profile.REGISTER_CALLS:
+            return found
+        if resolved is None:    # (set whole: the decompiler's threads come here at once)
+            resolved = resolve(self.image)
+        missing = [target for target in resolved[address] if target not in self.instructions]
+        if missing:
+            raise SystemExit(f"register_calls.py: {address:06X} goes to " + " ".join(f"{t:06X}" for t in missing)
+                             + ", where the analysis finds no instruction")
+        return sorted(set(found) | set(resolved[address]))
+
+    function.Found.targets = targets
 
 
 def main(arguments):
