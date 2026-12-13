@@ -1,15 +1,20 @@
 """
     Name:        pack_devices.py
     Description: the release's packages of the devices, one each (Sebas, 09-11-2026: not inside the
-                 computers' packages, "todos por separado sin assets"): ssriders-switch.zip, ssriders-android.zip and
-                 ssriders-anbernic.zip, each the device's games without assets beside the tool that makes the
-                 player's games of them, for Windows, macOS and Linux (as outrunners-port's)
-    Version:     0.1.0
+                 computers' packages, "todos por separado sin assets"): ssriders-switch-arm64.zip,
+                 ssriders-android-arm64-armv7.zip and ssriders-anbernic-arm64.zip, each the device's games without
+                 assets beside the tool that makes the player's games of them, for Windows, macOS and Linux (as
+                 outrunners-port's)
+    Version:     0.2.0
     Created:     10-12-2026
-    Modified:    10-12-2026
+    Modified:    12-12-2026
     Author:      Sebastian Toyos
 
     license:BSD-3-Clause
+    A package's name says the device's processor: RecompLauncher's shop takes a .zip that names no system for the
+    Windows package, and passes over the ones for ARM (1.0.4's ssriders-anbernic.zip was what it gave the players on
+    Windows; ports/check_packages.py has its rule).
+
     A package is a folder (ssriders-switch, ...) holding the device's README, the tool three times (its Windows
     .exe, and its macOS and Linux programs with the system in their names: the three sit beside the device's
     folder, which each finds there), the device's games in its folder (switch, android, anbernic), font.bmp
@@ -24,8 +29,9 @@
     when the CI has the key), and Anbernic's folder anbernic/, which is the card's Roms/PORTS as it is. A README's
     line marked {ready} is there only with the signed APKs, one marked {no-ready} only without them.
 
-    iOS has no tool: ssriders-ios.zip holds the two unsigned .ipa (--ios, the CI's ios job: ports/ios/ios.cmake), which
-    the player's sideloading tool signs as it installs them, with their README and the licenses (simpsons-port's).
+    iOS has no tool: ssriders-ios-arm64.zip holds the two unsigned .ipa (--ios, the CI's ios job:
+    ports/ios/ios.cmake), which the player's sideloading tool signs as it installs them, with their README and the
+    licenses (simpsons-port's).
 
     python3 ports/pack_devices.py --kits DIR --switch DIR --switch-nro DIR --android DIR [--android-ready DIR]
         --anbernic DIR [--ios DIR] --out DIR
@@ -38,6 +44,9 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.join(HERE, "..", "docs", "package")
+
+# the processors in each device's package's name
+PROCESSORS = {"switch": "arm64", "android": "arm64-armv7", "anbernic": "arm64", "ios": "arm64"}
 
 # device, the tool's name, the package's README
 DEVICES = [
@@ -117,7 +126,7 @@ def forbidden(names):
 
 def pack(device, tool, readme, game, extras, kits, out):
     top = "ssriders-" + device
-    target = os.path.join(out, top + ".zip")
+    target = os.path.join(out, "%s-%s.zip" % (top, PROCESSORS[device]))
     shared = os.path.join(kits, "linux-x64", "kit")    # (font.bmp and the licenses: the same in every kit)
     with zipfile.ZipFile(target, "w") as archive:
         kept = {inside for _, inside, _ in extras}
@@ -143,9 +152,9 @@ def pack(device, tool, readme, game, extras, kits, out):
 
 
 def pack_ios(ipas, kits, out):
-    """ssriders-ios.zip: the README, the licenses and ios/ with the two .ipa"""
+    """ssriders-ios-arm64.zip: the README, the licenses and ios/ with the two .ipa"""
     top = "ssriders-ios"
-    target = os.path.join(out, top + ".zip")
+    target = os.path.join(out, "%s-%s.zip" % (top, PROCESSORS["ios"]))
     shared = os.path.join(kits, "linux-x64", "kit")    # (the licenses: the same in every kit)
     found = sorted(name for name in os.listdir(need(ipas)) if name.endswith(".ipa"))
     if found != ["Sunset Riders Arcade.ipa", "Sunset Riders Most Wanted Edition.ipa"]:
@@ -184,7 +193,7 @@ def main():
             and any(name.endswith(".apk") for name in os.listdir(arguments.android_ready)):
         extras["android"].append((arguments.android_ready, "ready", ".apk"))
     else:
-        print("pack_devices: no signed APKs (the repository has no key): ssriders-android.zip with the tool's way alone")
+        print("pack_devices: no signed APKs (the repository has no key): Android's package with the tool's way alone")
     for device, tool, readme in DEVICES:
         pack(device, tool, readme, games[device], extras[device], arguments.kits, arguments.out)
     if arguments.ios:

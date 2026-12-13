@@ -6,10 +6,11 @@
 #              (its tag testing-build): the next release's changes for the players to try, made again at each push,
 #              never the latest release, Sunset Riders Most Wanted Edition's OPTIONS showing
 #              V<version>-TEST<the run's number>. It runs on main, testing, main's pull requests and the tags, and by
-#              hand on any branch
-# Version:     0.3.0
+#              hand on any branch. Each computer's package is unpacked and started on its own system as a launcher
+#              does, and the nine are checked together (ports/check_packages.py): with a problem there is no release
+# Version:     0.4.0
 # Created:     10-12-2026
-# Modified:    10-12-2026
+# Modified:    12-12-2026
 # Author:      Sebastian Toyos
 
 name: build
@@ -34,13 +35,23 @@ jobs:
         include:
           - name: linux-x64
             os: ubuntu-24.04
+            container: debian:bookworm    # (as the Raspberry Pi's: the games run from glibc 2.34 on; Ubuntu 24.04's
+                                          # own compiler and libraries made them need 2.38)
           - name: macos-universal
             os: macos-15    # (the .apps for macOS 11 on)
           - name: windows-x64
             os: windows-2022
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
     steps:
+      # (git before the checkout: without it the action takes the repository's archive, which has no submodules)
+      - name: Git (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git
+
       # (tools/core, the shared core, holds ymfm's license, which the package carries; lan/, arcade-lan)
       - uses: actions/checkout@v7
         with:
@@ -52,11 +63,12 @@ jobs:
       - name: Tools (Linux)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ninja-build libasound2-dev libpulse-dev libx11-dev libxext-dev \
-            libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxinerama-dev libxss-dev libxtst-dev \
-            libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libpipewire-0.3-dev \
-            libdrm-dev libgbm-dev libegl1-mesa-dev libgles2-mesa-dev libgl1-mesa-dev libudev-dev libdbus-1-dev
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential cmake ninja-build python3 pkg-config \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
+            libdecor-0-dev libdrm-dev libgbm-dev libegl1-mesa-dev libgles2-mesa-dev libgl1-mesa-dev libudev-dev \
+            libdbus-1-dev
 
       - name: Tools (macOS)
         if: runner.os == 'macOS'
@@ -106,8 +118,10 @@ jobs:
 
       # macOS's: the .apps signed ad hoc (with no certificate macOS offers to open them anyway, where a bundle signed in
       # part is "damaged"), Sunset Riders Arcade in a package of its own: a launcher that installs a release's macOS
-      # package takes its first .app (tmnt-port's issue 7). recomplauncher.json beside Sunset Riders Most Wanted
-      # Edition.app only: it starts that one
+      # package takes its first .app (tmnt-port's issue 7), and each package with the recomplauncher.json that starts its
+      # own. The arcade's has no "universal" in its name: with it, RecompLauncher's shop took it for the Mac's package
+      # (1.0.4: ports/check_packages.py has the shop's rule). The .apps say the oldest macOS they run on, so that an
+      # older one tells the player
       - name: Pack (macOS)
         if: runner.os == 'macOS'
         run: |
@@ -115,16 +129,34 @@ jobs:
           cp -R "build/bin/Sunset Riders Most Wanted Edition.app" dist/ssriders/
           cp -R "build/bin/Sunset Riders Arcade.app" dist/ssriders-arcade/
           for app in "dist/ssriders/Sunset Riders Most Wanted Edition.app" "dist/ssriders-arcade/Sunset Riders Arcade.app"; do
+            plutil -insert LSMinimumSystemVersion -string 11.0 "$app/Contents/Info.plist"
             codesign --force --deep --sign - "$app"
             codesign --verify --deep --strict --verbose=2 "$app"
           done
           sh ports/package_files.sh dist/ssriders build/cmake/_deps/sdl3-src
           sh ports/package_files.sh dist/ssriders-arcade build/cmake/_deps/sdl3-src
           cp docs/package/recomplauncher.json dist/ssriders/
+          cp docs/package/recomplauncher-arcade.json dist/ssriders-arcade/recomplauncher.json
           ls -la dist/ssriders dist/ssriders-arcade
           cd dist
           ditto -c -k --keepParent ssriders ssriders-${{ matrix.name }}.zip
-          ditto -c -k --keepParent ssriders-arcade ssriders-arcade-${{ matrix.name }}.zip
+          ditto -c -k --keepParent ssriders-arcade ssriders-arcade-macos.zip
+
+      # the package as a player's launcher gets it: unpacked in a new folder, the program its recomplauncher.json names
+      # run with --prepare (no ROM set here: it must say so) and started
+      - name: Run the package (Windows)
+        if: runner.os == 'Windows'
+        run: python ports/check_packages.py --run dist/ssriders-windows-x64.zip
+
+      - name: Run the package (Linux)
+        if: runner.os == 'Linux'
+        run: python3 ports/check_packages.py --run dist/ssriders-linux-x64.tar.gz
+
+      - name: Run the packages (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          python3 ports/check_packages.py --run dist/ssriders-macos-universal.zip
+          python3 ports/check_packages.py --run dist/ssriders-arcade-macos.zip
 
       # this computer's kit for the devices' packages (the job devices): the devices' tools (Sunset Riders NSP, APK and
       # Anbernic: plain programs, the .exe on Windows), font.bmp (their letters), the project's LICENSE.txt and the
@@ -147,7 +179,7 @@ jobs:
           name: ssriders-${{ matrix.name }}
           path: |
             dist/ssriders-${{ matrix.name }}.*
-            dist/ssriders-arcade-${{ matrix.name }}.*
+            dist/ssriders-arcade-macos.zip
             dist/ssriders-${{ matrix.name }}-kit.tar.gz
 
   # The Raspberry Pi (3 and later, with the 64-bit Raspberry Pi OS): both games for arm64, built by Debian 12's own
@@ -171,6 +203,9 @@ jobs:
 
       - name: Build and pack
         run: sh ports/raspberrypi/build.sh --tools
+
+      - name: Run the package
+        run: python3 ports/check_packages.py --run dist/ssriders-raspberrypi-arm64.tar.gz
 
       - uses: actions/upload-artifact@v7
         with:
@@ -425,11 +460,11 @@ jobs:
           path: screens/
           if-no-files-found: ignore
 
-  # The devices' packages (ports/pack_devices.py): ssriders-switch.zip, ssriders-android.zip and ssriders-anbernic.zip,
-  # each the device's games beside its tool for Windows, macOS and Linux (the computers' kits), font.bmp, the licenses
-  # and its README (docs/package/README-*.txt); and ready for the device: the Switch's .nro in sd/, Android's signed
-  # APKs in ready/ (when the repository has the key), Anbernic's folder as the card's PORTS; and ssriders-ios.zip, the
-  # two .ipa with their README and the licenses
+  # The devices' packages (ports/pack_devices.py): ssriders-switch-arm64.zip, ssriders-android-arm64-armv7.zip
+  # and ssriders-anbernic-arm64.zip, each the device's games beside its tool for Windows, macOS and Linux (the
+  # computers' kits), font.bmp, the licenses and its README (docs/package/README-*.txt); and ready for the device: the
+  # Switch's .nro in sd/, Android's signed APKs in ready/ (when the repository has the key), Anbernic's folder as the
+  # card's PORTS; and ssriders-ios-arm64.zip, the two .ipa with their README and the licenses
   devices:
     name: devices
     runs-on: ubuntu-24.04
@@ -498,11 +533,30 @@ jobs:
           name: ssriders-devices
           path: dist/ssriders-*.zip
 
+  # The nine packages together, as the release has them (ports/check_packages.py): each whole, what its
+  # recomplauncher.json starts in it, nothing of the game's data, and the one RecompLauncher's shop takes for each
+  # computer by its name the right one. The release and the pre-release wait for it
+  packages:
+    name: packages
+    runs-on: ubuntu-24.04
+    needs: [build, raspberrypi, devices]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ssriders-*
+          path: dist
+          merge-multiple: true
+
+      - name: Check
+        run: python3 ports/check_packages.py dist
+
   # A tag v*: the release, the computers' packages and the devices', with its notes
   # (docs/releases/<tag>.md, written before the tag)
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, raspberrypi, devices]
+    needs: [build, raspberrypi, devices, packages]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -523,15 +577,16 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "Sunset Riders $GITHUB_REF_NAME" \
             --notes-file "docs/releases/$GITHUB_REF_NAME.md" \
             dist/ssriders-windows-x64.zip dist/ssriders-linux-x64.tar.gz dist/ssriders-macos-universal.zip \
-            dist/ssriders-arcade-macos-universal.zip dist/ssriders-raspberrypi-arm64.tar.gz \
-            dist/ssriders-switch.zip dist/ssriders-android.zip dist/ssriders-anbernic.zip dist/ssriders-ios.zip
+            dist/ssriders-arcade-macos.zip dist/ssriders-raspberrypi-arm64.tar.gz \
+            dist/ssriders-switch-arm64.zip dist/ssriders-android-arm64-armv7.zip \
+            dist/ssriders-anbernic-arm64.zip dist/ssriders-ios-arm64.zip
 
   # A push to the branch testing: the pre-release testing, the same packages, made again at each push (the last one
   # deleted, its tag testing-build with it, and made on this commit), never the latest release, so that what follows
   # the latest (a launcher, the page's link) never takes it. Its notes: docs/releases/testing.md and the commit
   testing:
     if: github.ref == 'refs/heads/testing'
-    needs: [build, raspberrypi, devices]
+    needs: [build, raspberrypi, devices, packages]
     runs-on: ubuntu-24.04
     concurrency:
       group: testing-release
@@ -557,5 +612,6 @@ jobs:
           gh release create testing-build --prerelease --latest=false --target "$GITHUB_SHA" \
             --title "Sunset Riders testing (V$version)" --notes-file notes.md \
             dist/ssriders-windows-x64.zip dist/ssriders-linux-x64.tar.gz dist/ssriders-macos-universal.zip \
-            dist/ssriders-arcade-macos-universal.zip dist/ssriders-raspberrypi-arm64.tar.gz \
-            dist/ssriders-switch.zip dist/ssriders-android.zip dist/ssriders-anbernic.zip dist/ssriders-ios.zip
+            dist/ssriders-arcade-macos.zip dist/ssriders-raspberrypi-arm64.tar.gz \
+            dist/ssriders-switch-arm64.zip dist/ssriders-android-arm64-armv7.zip \
+            dist/ssriders-anbernic-arm64.zip dist/ssriders-ios-arm64.zip

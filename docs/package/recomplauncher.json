@@ -51,6 +51,7 @@
     "reason": "The game has its own pixels in OPTIONS > VIDEO: sharp, smooth, bilinear and CRT."
   },
   "system": {
+    "linux": { "glibc": "2.34" },
     "macos": { "version": "11" }
   },
   "settings": [

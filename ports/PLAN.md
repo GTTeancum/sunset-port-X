@@ -129,6 +129,12 @@ conflict); each game keeps its regions, its loader's spans and its pack's name.
 - [ ] macOS: both games as universal `.app`s, the arcade's in a package of its own.
 - [ ] Raspberry Pi 3 and later (arm64, Debian 12): `ports/raspberrypi` from tmnt-port.
 - [ ] The CI: the three computers and the Pi, the release on a tag `v*`, the testing pre-release.
+- [x] The packages as a player gets them (12-12-2026, a Mac player's report on RecompLauncher: "missing setup file").
+      Its shop picks each computer's file by the name, and gave the Mac the arcade's package and Windows the Anbernic's:
+      the devices' packages now say their processor and the arcade's Mac one has no "universal" (the shop's rule is in
+      `ports/check_packages.py`). The arcade's Mac package has a `recomplauncher.json` of its own, and Linux's is built on
+      Debian 12 as the Pi's (glibc 2.34, not 2.38). The CI unpacks and starts each computer's package, and checks the
+      nine before a release. Not run on the CI yet.
 
 ## D. The devices
 - [ ] Every device: the feature macros (`SSRIDERS_HANDHELD`, `SSRIDERS_TOUCH`, `SSRIDERS_SYSTEM_EXIT`,

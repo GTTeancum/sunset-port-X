@@ -27,7 +27,7 @@ This repository contains no game data: you bring your own ROM set (MAME's `ssrid
 
 Download the package for Windows, Linux or macOS from the [releases](https://github.com/cheviman/sunset-port/releases)
 (on macOS each game comes in a package of its own, `ssriders-macos-universal.zip` for Sunset Riders Most Wanted
-Edition and `ssriders-arcade-macos-universal.zip` for Sunset Riders Arcade; a Raspberry Pi 3 or later, with the 64-bit
+Edition and `ssriders-arcade-macos.zip` for Sunset Riders Arcade; a Raspberry Pi 3 or later, with the 64-bit
 Raspberry Pi OS, takes `ssriders-raspberrypi-arm64.tar.gz`). Keep `ssriders.zip` beside the game, or drop it on its
 window when it asks: the first time, it takes the assets out of it. Or let [RecompLauncher](https://recomplauncher.com)
 set Sunset Riders Most Wanted Edition up for you, from the `recomplauncher.json` in each computer's package: you pick
@@ -37,16 +37,16 @@ Each device has a package of its own, its games without assets (Android's, when 
 them out of your `ssriders.zip` on the device, beside the tool that makes your own of them on a computer (for Windows,
 macOS and Linux):
 
-- **Nintendo Switch** (`ssriders-switch.zip`): `Sunset Riders Most Wanted Edition.nro` and `Sunset Riders Arcade.nro`
+- **Nintendo Switch** (`ssriders-switch-arm64.zip`): `Sunset Riders Most Wanted Edition.nro` and `Sunset Riders Arcade.nro`
   for the Homebrew Menu, with `ssriders.zip` in `/switch/ssriders/` on the SD card; or the NSP tool makes them for the
   HOME menu.
-- **Android** (`ssriders-android.zip`): the APK tool makes `Sunset Riders Most Wanted Edition.apk` and `Sunset Riders
+- **Android** (`ssriders-android-arm64-armv7.zip`): the APK tool makes `Sunset Riders Most Wanted Edition.apk` and `Sunset Riders
   Arcade.apk` with the assets inside, signed with a key of yours ([ports/android/apk](ports/android/apk/README.md)); a
   release signed with the project's key also has them in `ready/`, without assets, with `ssriders.zip` in the app's
   folder. Phones, tablets, and TVs with Android TV or Google TV.
-- **iPhone and iPad** (`ssriders-ios.zip`): the two games as unsigned .ipa files, for iOS and iPadOS 13 or later,
+- **iPhone and iPad** (`ssriders-ios-arm64.zip`): the two games as unsigned .ipa files, for iOS and iPadOS 13 or later,
   installed by sideloading: the tool you install them with signs them for your device.
-- **Anbernic's H700 handhelds** (`ssriders-anbernic.zip`, RG40XX H...): the folder for PORTS, with `ssriders.zip` in
+- **Anbernic's H700 handhelds** (`ssriders-anbernic-arm64.zip`, RG40XX H...): the folder for PORTS, with `ssriders.zip` in
   `PORTS/ssriders/`.
 
 What a tool makes has the game's data in it: it is yours alone, never share it. Each package's `README.txt` says how.

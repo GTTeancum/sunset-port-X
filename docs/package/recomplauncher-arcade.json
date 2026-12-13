@@ -1,0 +1,41 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Sunset Riders Arcade",
+  "repo": "cheviman/sunset-port",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your arcade ROM set: MAME's ssriders set (4 Players ver EAC), as ssriders.zip, ssriders.7z or the folder with its files.",
+      "help": "MAME's other sets of Sunset Riders have programs of their own and don't work.",
+      "formats": [
+        { "type": "file", "extensions": ["zip", "7z"] },
+        { "type": "folder" }
+      ]
+    }
+  ],
+  "start": {
+    "program": ["Sunset Riders Arcade.app"]
+  },
+  "prepare": {
+    "program": ["Sunset Riders Arcade.app"],
+    "args": ["--prepare", "--game={input:game}"],
+    "label": "The game's graphics and sounds from your ROM set",
+    "done": ["{data}/ssriders.assets"]
+  },
+  "saves": ["{data}/ssriders.nv", "{data}/controls.ini"],
+  "folders": {
+    "saves": [{ "path": "{data}" }],
+    "logs": [{ "path": "{data}" }]
+  },
+  "actions": [
+    { "id": "saves", "label": "Saves", "help": "The high scores and the arcade's settings (ssriders.nv), each player's controls and the logs of the last three runs.", "open": "saves" }
+  ],
+  "looks": {
+    "allowed": false,
+    "reason": "The game has its own pixels: F3 switches between smooth and sharp."
+  },
+  "system": {
+    "macos": { "version": "11" }
+  }
+}

@@ -28,14 +28,14 @@ ssriders.log: send them with a report of a problem.
 
 macOS: the .apps are not signed with a certificate. The first time, open one with a right click and Open (on
 macOS 15 and later: System Settings, Privacy & Security, Open Anyway). Each comes in a package of its own:
-ssriders-macos-universal.zip has Sunset Riders Most Wanted Edition, ssriders-arcade-macos-universal.zip Sunset
-Riders Arcade.
+ssriders-macos-universal.zip has Sunset Riders Most Wanted Edition, ssriders-arcade-macos.zip Sunset Riders
+Arcade. They need macOS 11 or later.
 
 Linux and the Steam Deck (ssriders-linux-x64.tar.gz): start "./Sunset Riders Most Wanted Edition" or "./Sunset
 Riders Arcade" from the folder; the games need the usual libraries of a desktop (X11 or Wayland, ALSA,
-PulseAudio or PipeWire), which they load themselves. ./install.sh (the Steam Deck's desktop mode: double click
-it) copies the folder to ~/Games, puts the games in the applications menu and adds them to Steam;
-./uninstall.sh takes them out.
+PulseAudio or PipeWire), which they load themselves, and glibc 2.34 or later (Debian 12, Ubuntu 22.04 and what
+came after them). ./install.sh (the Steam Deck's desktop mode: double click it) copies the folder to ~/Games, puts
+the games in the applications menu and adds them to Steam; ./uninstall.sh takes them out.
 
 Raspberry Pi (ssriders-raspberrypi-arm64.tar.gz): a Raspberry Pi 3 or later (3, Zero 2 W, 4, 400, 5, 500)
 with the 64-bit Raspberry Pi OS, Debian 12 "Bookworm" or later. Start the games as on Linux: in a terminal of
