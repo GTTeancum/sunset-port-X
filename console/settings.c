@@ -1,9 +1,9 @@
 /**
  *    Name:        settings.c
  *    Description: the console's settings (OPTIONS), kept in ssriders.ini
- *    Version:     0.1.0
+ *    Version:     0.1.1
  *    Created:     10-12-2026
- *    Modified:    10-12-2026
+ *    Modified:    14-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
@@ -135,6 +135,8 @@ bool console_settings_open(const char *path)
 			else if (sscanf(text, "%d", &number) == 1 && number >= 0 && number <= 9)
 				settings->continues = number;
 		}
+		else if (sscanf(line, "lan_continues=%31s", text) == 1)
+			settings->lan_free_play = strcmp(text, "free_play") == 0;
 		else if (strncmp(line, "name=", 5) == 0)
 			snprintf(settings->name, sizeof(settings->name), "%.*s", CONSOLE_NAME_LENGTH, line + 5);    /* (MULTIPLAYER's) */
 		/* (unknown keys: ignored) */
@@ -195,6 +197,8 @@ void console_settings_save(void)
 		"lives=%s\n"
 		"# The continues a player and a game get (0 to 9, or 'unlimited')\n"
 		"continues=%s\n"
+		"# The continues of the MULTIPLAYER games this device hosts: options (OPTIONS' CONTINUES) or free_play\n"
+		"lan_continues=%s\n"
 		"# The Konami code has been entered: the menu has KONAMI CODE (0 or 1)\n"
 		"konami_code=%d\n"
 		"# The players whose SHOOT held keeps firing: their numbers, as 13, or none\n"
@@ -217,6 +221,7 @@ void console_settings_save(void)
 		difficulty,
 		lives,
 		continues,
+		settings->lan_free_play ? "free_play" : "options",
 		settings->konami_code ? 1 : 0,
 		shooters[0] ? shooters : "none",
 		settings->coins == COINS_INSERT ? "insert" : "unlimited",

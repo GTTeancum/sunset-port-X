@@ -2,9 +2,9 @@
  *    Name:        lan.c
  *    Description: MULTIPLAYER, the LAN game (console/PLAN.md, 11): the menu's MULTIPLAYER and its pages, its rooms
  *                 through arcade-lan, and its game played in lockstep, every device the same frames from the same start
- *    Version:     0.1.1
+ *    Version:     0.1.2
  *    Created:     10-12-2026
- *    Modified:    12-12-2026
+ *    Modified:    14-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
@@ -31,8 +31,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#define LAN_GAME_VERSION    2          /* the game's datagrams and play: another version's devices are not heard (2:
-                                          1.0.4's WIDE plays stages 5, 6 and 8 otherwise) */
+#define LAN_GAME_VERSION    3          /* the game's datagrams and play: another version's devices are not heard (2:
+                                          1.0.4's WIDE plays stages 5, 6 and 8 otherwise; 3: the host's FREE PLAY,
+                                          which an older device would not take) */
 #define LAN_BEACON_PORT     27800      /* (OutRunners' 27720, TMNT's 27740, SegaSonic's 27760, The Simpsons' 27780) */
 #define LAN_DELAY           3          /* frames: a player's controls play 3 frames after they are given */
 #define LAN_BYTES           2          /* a player's input: the stick and buttons (SSRIDERS_* bits), and these: */
@@ -46,10 +47,12 @@
 /* The host's settings that change the play, as its START sends them: by number, the list growing at its end only (a
    change of what they mean takes another LAN_GAME_VERSION). COINS is sent but not taken: a LAN game is free play */
 enum { SET_DIFFICULTY, SET_LIVES, SET_CONTINUES, SET_COINS, SET_WIDE, SET_DEMO_SOUND, SET_SCREEN, SET_STEREO,
-	SETTINGS_BYTES };
+	SET_FREE_PLAY, SETTINGS_BYTES };
 
-/* The pages' lines: MULTIPLAYER's */
-enum { ITEM_HOST, ITEM_JOIN, ITEM_NAME, ITEM_BACK, ITEMS };
+/* The pages' lines: MULTIPLAYER's. CONTINUES (as simpsons-port's MULTIPLAYER > CREDITS and tmnt-port's MULTIPLAYER >
+   CONTINUES): OPTIONS' CONTINUES, or FREE PLAY, a START a continue as long as one likes, in the games this device hosts;
+   its START sends the choice with the rest */
+enum { ITEM_HOST, ITEM_JOIN, ITEM_NAME, ITEM_CONTINUES, ITEM_BACK, ITEMS };
 
 #define HEADING_Y       40
 #define LINES_Y         76
@@ -236,6 +239,7 @@ static void net_start(void)
 	settings[SET_DEMO_SOUND] = console_settings.demo_sound ? 1u : 0u;
 	settings[SET_SCREEN] = console_settings.flipped_screen ? 1u : 0u;
 	settings[SET_STEREO] = console_settings.stereo ? 1u : 0u;
+	settings[SET_FREE_PLAY] = console_settings.lan_free_play ? 1u : 0u;    /* (MULTIPLAYER > CONTINUES) */
 	if (net_can_start())
 		lan_start(net.device, settings, sizeof(settings));
 }
@@ -304,6 +308,8 @@ void console_lan_begin(void)
 		settings->demo_sound = net.settings[SET_DEMO_SOUND] != 0u;
 		settings->flipped_screen = net.settings[SET_SCREEN] != 0u;
 		settings->stereo = net.settings[SET_STEREO] != 0u;
+		if (net.settings[SET_FREE_PLAY] != 0u)
+			settings->continues = CONSOLE_CONTINUES_UNLIMITED;    /* (the host's FREE PLAY) */
 	}
 	settings->coins = COINS_UNLIMITED;    /* (no device's coins go over the network) */
 	settings->menu_screen = MENU_SCREEN_TITLE;    /* (a device's demo picture behind the menu, up while the board
@@ -314,7 +320,8 @@ void console_lan_begin(void)
 	console.page = PAGE_MENU;    /* (under black till the choice, console_lan_overlay) */
 	console.lan_start_due = true;
 	wide_power_on();
-	fprintf(stderr, "MULTIPLAYER: the game starts, player %d\n", net.first_slot + 1);
+	fprintf(stderr, "MULTIPLAYER: the game starts, player %d, continues %s\n", net.first_slot + 1,
+		settings->continues >= CONSOLE_CONTINUES_UNLIMITED ? "unlimited" : settings->continues == 0 ? "none" : "a few");
 }
 
 /* The game ended for this device: its own settings back, the MULTIPLAYER page to come */
@@ -563,6 +570,13 @@ static void main_page(uint32_t actions, bool picked)
 		return;
 	}
 	move_line(actions, ITEMS);
+	if (console.line == ITEM_CONTINUES
+		&& (picked || (actions & (ACTION_BIT(ACTION_LEFT) | ACTION_BIT(ACTION_RIGHT)))))
+	{
+		console_settings.lan_free_play = !console_settings.lan_free_play;
+		console_settings.changed = true;    /* (the port keeps it: ssriders.ini's lan_continues) */
+		return;
+	}
 	if (!picked)
 		return;
 	switch (console.line)
@@ -727,6 +741,17 @@ static void heading(console_picture *picture, const char *text)
 	draw_text_centred(picture, HEADING_Y, 2, INK_HEADING, text);
 }
 
+/* MULTIPLAYER > CONTINUES' value: FREE PLAY, or OPTIONS' CONTINUES as they are */
+static const char *continues_value(void)
+{
+	static char text[12];
+
+	if (console_settings.lan_free_play || console_settings.continues >= CONSOLE_CONTINUES_UNLIMITED)
+		return console_settings.lan_free_play ? "FREE PLAY" : "UNLIMITED";
+	snprintf(text, sizeof(text), "%d", console_settings.continues);
+	return text;
+}
+
 static void main_overlay(console_picture *picture)
 {
 	const char *problem = net_problem();
@@ -737,6 +762,9 @@ static void main_overlay(console_picture *picture)
 	page_line(picture, ITEM_NAME, console.line == ITEM_NAME, "NAME");
 	draw_text(picture, SSRIDERS_VIDEO_WIDTH - LINES_X - draw_text_width(own_name(), 1),
 		LINES_Y + ITEM_NAME * LINE_STEP, 1, INK_BLUE, own_name());
+	page_line(picture, ITEM_CONTINUES, console.line == ITEM_CONTINUES, "CONTINUES");
+	draw_text(picture, SSRIDERS_VIDEO_WIDTH - LINES_X - draw_text_width(continues_value(), 1),
+		LINES_Y + ITEM_CONTINUES * LINE_STEP, 1, INK_BLUE, continues_value());
 	page_line(picture, ITEM_BACK + 1, console.line == ITEM_BACK, "BACK");
 	if (problem)
 		draw_text_centred(picture, LINES_Y + (ITEMS + 2) * LINE_STEP, 1, INK_GOLD, problem);

@@ -101,6 +101,9 @@ Up to four computers play one game on the same local network, a rider each:
 3. The others pick JOIN, and the room.
 4. The host's START begins the game on all of them, with the host's settings (WIDE too).
 
+MULTIPLAYER > CONTINUES, on the host: OPTIONS' CONTINUES, or FREE PLAY, a START a continue as long as you like.
+A computer with an older version does not see the rooms of 1.0.5 and on.
+
 A computer that stops being heard leaves after 3 seconds, its rider standing, and the game goes on. A firewall that
 asks about the game should let it reach the private network. The rooms and the game's datagrams are
 [arcade-lan](https://github.com/cheviman/arcade-lan)'s, which the ports of other decompiled arcade games share.

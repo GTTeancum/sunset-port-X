@@ -44,7 +44,9 @@ Edition, 1.0.5) and its players' reports; for the shell under it, tmnt-port's.
    what the game keeps unused (`symbols.txt`: a hidden colour editor and a sprite editor), if Sebas wants them.
 10. **Lives and continues in our own modes**.
 11. **MULTIPLAYER over the LAN**, four devices, in lockstep from a board reset with the host's settings
-    (arcade-lan, `lan/`), as The Simpsons.
+    (arcade-lan, `lan/`), as The Simpsons. MULTIPLAYER > CONTINUES (14-12-2026, Sebas: "fijate, que en tmnt o en
+    los simpsons lo pusimos en multiplayer"): OPTIONS' CONTINUES or FREE PLAY, the host's, sent with its START (as
+    simpsons-port's MULTIPLAYER > CREDITS); LAN_GAME_VERSION 3.
 
 ### What this game could add (to weigh)
 

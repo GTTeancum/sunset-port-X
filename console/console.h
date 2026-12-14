@@ -228,6 +228,8 @@ typedef struct
 	int difficulty;        /* the game's: 0-7 (1 EASIEST to 8 HARDEST), or CONSOLE_GAMES_OWN */
 	int lives;             /* 1-9, or CONSOLE_GAMES_OWN */
 	int continues;         /* 0-9 or CONSOLE_CONTINUES_UNLIMITED */
+	bool lan_free_play;    /* MULTIPLAYER > CONTINUES: FREE PLAY, a START a continue as long as one likes, in the games
+	                          this device hosts; off, OPTIONS' CONTINUES */
 	bool konami_code;      /* the code has been entered: the menu has KONAMI CODE */
 	bool auto_shoot[CONSOLE_PLAYERS];    /* CONTROLS > AUTO SHOOT: SHOOT held fires again and again */
 	int coins;             /* OPTIONS > COINS: COINS_* */
