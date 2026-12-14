@@ -11,7 +11,7 @@ Start from this repository’s `xbox-port` branch. The default `main` branch is 
 
 ### Next task: dashboard icon and title
 
-An earlier console test build crashed when the dashboard **highlighted** the game, before launch. A later test package fixed that on the owner’s console, but the matching icon/title source is not in the branch baseline. Treat it as the first handoff task, not a fix already present here. Start from the baseline without the experimental embedded icon changes, then verify the intended icon/title on actual hardware: dashboard highlight, launch, exit, and re-highlight. In-game reset is already implemented; this is a different issue.
+An earlier console test build crashed when the dashboard **highlighted** the game, before launch. A later test package fixed that on the owner’s console, but the matching icon/title source is not in the branch baseline. Ask the project owner for the original dashboard icon source artwork; it is not in this repository. The exact source change from the successful test package has not been recovered. Investigate the dashboard highlight crash and validate the icon/title metadata on hardware. Treat this as the first handoff task, not a fix already present here. Start from the baseline without the experimental embedded icon changes, then verify the intended icon/title on actual hardware: dashboard highlight, launch, exit, and re-highlight. In-game reset is already implemented; this is a different issue.
 
 ### Baseline and next tests
 
