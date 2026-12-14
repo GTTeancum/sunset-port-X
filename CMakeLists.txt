@@ -5,7 +5,7 @@
 # Modified:    10-12-2026
 # Author:      Sebastian Toyos
 cmake_minimum_required(VERSION 3.20)
-project(ssriders VERSION 1.0.4 LANGUAGES C CXX)    # (the port's release: Sunset Riders Most Wanted Edition's OPTIONS shows it)
+project(ssriders VERSION 1.0.5 LANGUAGES C CXX)    # (the port's release: Sunset Riders Most Wanted Edition's OPTIONS shows it)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
