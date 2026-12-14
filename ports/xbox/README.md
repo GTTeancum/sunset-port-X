@@ -9,9 +9,21 @@ not endorsed or maintained by the upstream author.
 
 Start from this repository’s `xbox-port` branch. The default `main` branch is the upstream base; it does not build the original Xbox executable. The Xbox code baseline is [`7f05974`](https://github.com/GTTeancum/sunset-port-X/commit/7f059745cadd38547df7fac1732b67cf980114e4). Keep Xbox changes in this fork.
 
-### Next task: dashboard icon and title
+### Dashboard icon and title
 
-An earlier console test build crashed when the dashboard **highlighted** the game, before launch. A later test package fixed that on the owner’s console, but the matching icon/title source is not in the branch baseline. Ask the project owner for the original dashboard icon source artwork; it is not in this repository. The exact source change from the successful test package has not been recovered. Investigate the dashboard highlight crash and validate the icon/title metadata on hardware. Treat this as the first handoff task, not a fix already present here. Start from the baseline without the experimental embedded icon changes, then verify the intended icon/title on actual hardware: dashboard highlight, launch, exit, and re-highlight. In-game reset is already implemented; this is a different issue.
+The executable is named **Sunset Riders** on the dashboard, with its existing title ID.
+To build it with an icon, install Python 3 and Pillow 11.2+ and use a local PNG
+that you have permission to use (art is not bundled in this repository):
+
+```sh
+make -f Makefile.xbox dashboard-xbe XBOX_DASHBOARD_ICON=/path/to/local-icon.png
+```
+
+This writes `build/xbox-dashboard/default.xbe` from the clean executable in
+`build/xbox/`. It embeds title and save art without changing the certificate
+or executable sections. Verify it on hardware: highlight before launch, launch,
+exit and re-highlight. The earlier dashboard crash happened on highlight, not
+during the in-game reset.
 
 ### Baseline and next tests
 
