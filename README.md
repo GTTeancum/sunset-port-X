@@ -1,5 +1,7 @@
 # Sunset Riders — port
 
+**Original Xbox developers:** use the [`xbox-port` branch](https://github.com/GTTeancum/sunset-port-X/tree/xbox-port) and its [build, testing, and handoff guide](https://github.com/GTTeancum/sunset-port-X/blob/xbox-port/ports/xbox/README.md). This default branch tracks the upstream baseline and does not contain the Xbox build.
+
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
 Konami's 1991 arcade game *Sunset Riders* as a native game for computers (Windows, Linux and the Steam Deck, macOS),
