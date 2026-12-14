@@ -5,6 +5,23 @@ Sebastian Toyos / ChevimanPorts](https://github.com/cheviman/sunset-port).
 The upstream source, credits and licenses are retained. This Xbox work is
 not endorsed or maintained by the upstream author.
 
+## Developer handoff
+
+Start from this repository’s `xbox-port` branch. The default `main` branch is the upstream base; it does not build the original Xbox executable. The Xbox code baseline is [`7f05974`](https://github.com/GTTeancum/sunset-port-X/commit/7f059745cadd38547df7fac1732b67cf980114e4). Keep Xbox changes in this fork.
+
+### Next task: dashboard icon and title
+
+An earlier console test build crashed when the dashboard **highlighted** the game, before launch. A later test package fixed that on the owner’s console, but the matching icon/title source is not in the branch baseline. Treat it as the first handoff task, not a fix already present here. Start from the baseline without the experimental embedded icon changes, then verify the intended icon/title on actual hardware: dashboard highlight, launch, exit, and re-highlight. In-game reset is already implemented; this is a different issue.
+
+### Baseline and next tests
+
+1. Build using the pinned nxdk instructions below. Keep the `tools/core` submodule at the repository revision.
+2. Smoke-test with xemu set to 64 MiB and your own test firmware and EAC ROM set. Boot from a clean game folder once to exercise asset creation. Run a second launch with the cache intact. Check title/menu controls, a Stage 1 fight, pause/resume, and the same-controller reset chord. Never commit or share firmware, ROMs, or generated game data.
+3. On a stock-memory Xbox, verify dashboard behavior, cold/warm load, frame pacing in busy scenes, and audio without dropouts. The xemu speed in the earlier baseline is not a stock-console benchmark.
+4. Four-player couch play needs independent physical-controller verification: join with all four pads, exercise simultaneous controls, then test pause, continue and a stage change. System Link is not implemented for Xbox in this baseline; the upstream desktop LAN path is reference code, not a verified Xbox backend. GPU acceleration, hardware four-player verification, and System Link are continuation work, not features this handoff claims are complete.
+
+**Where to work:** `ports/xbox/main.c` contains Xbox input, presentation, audio delivery and first-run setup; `Makefile.xbox` selects the Xbox build; `console/` and `runtime/` contain the shared game/frontend. Fix shared systems, not individual scenes or characters. Use the hardware and emulator results separately.
+
 ## Build
 
 Install the [nxdk prerequisites](https://github.com/XboxDev/nxdk) (including
