@@ -8,6 +8,9 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef SSRIDERS_BOSS_BUILTINS
+#include "../runtime/src/inflate.h"
+#endif
 
 /* Bump the schema if the game's arena RAM, register list or frame boundary changes.
    The payload is intentionally native to this Xbox build family. */
@@ -84,6 +87,63 @@ void boss_checkpoint_begin(void)
     path[0] = 0;
 }
 
+static bool valid_state(const struct checkpoint_key *expected)
+{
+    return state.magic == WARP_MAGIC && state.size == sizeof(state) &&
+        same_key(&state.key, expected) && state.checksum == checksum();
+}
+
+#ifdef SSRIDERS_BOSS_BUILTINS
+/* Sorted compact index, then raw DEFLATE streams. Inflate only the requested
+   entry directly into the existing scratch state, never the complete bank. */
+extern const uint8_t ssriders_boss_pack_start[], ssriders_boss_pack_end[];
+
+static uint32_t pack_le32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+        ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static bool load_stock(const struct checkpoint_key *expected)
+{
+    const uint8_t *const bank = ssriders_boss_pack_start;
+    const size_t length = (uintptr_t)ssriders_boss_pack_end - (uintptr_t)bank;
+    enum { HEADER = 16, ENTRY = 36 };
+    if (length < HEADER || memcmp(bank, "SRBT", 4) ||
+        pack_le32(bank + 4) != 1 || pack_le32(bank + 8) != sizeof(state))
+        return false;
+    size_t first = 0, last = pack_le32(bank + 12);
+    if (last > (length - HEADER) / ENTRY)
+        return false;
+    const size_t data_start = HEADER + last * ENTRY;
+    const uint32_t key_words[] = {
+        expected->assets, expected->stage, expected->loop, expected->seats,
+        expected->characters, expected->difficulty, expected->region
+    };
+    while (first < last) {
+        const size_t mid = first + (last - first) / 2;
+        const uint8_t *const entry = bank + HEADER + mid * ENTRY;
+        size_t i = 0;
+        while (i < sizeof(key_words) / sizeof(key_words[0]) &&
+            pack_le32(entry + i * 4) == key_words[i])
+            ++i;
+        if (i == sizeof(key_words) / sizeof(key_words[0])) {
+            const size_t offset = pack_le32(entry + 28);
+            const size_t size = pack_le32(entry + 32);
+            return offset >= data_start && offset <= length && size &&
+                size <= length - offset &&
+                inflate_raw(bank + offset, size, (uint8_t *)&state, sizeof(state)) &&
+                valid_state(expected);
+        }
+        if (pack_le32(entry + i * 4) < key_words[i])
+            first = mid + 1;
+        else
+            last = mid;
+    }
+    return false;
+}
+#endif
+
 static bool load(const char *file, const struct checkpoint_key *expected)
 {
     FILE *f = fopen(file, "rb");
@@ -91,8 +151,7 @@ static bool load(const char *file, const struct checkpoint_key *expected)
     const bool complete = fread(&state, 1, sizeof(state), f) == sizeof(state)
         && fgetc(f) == EOF && !ferror(f);
     fclose(f);
-    return complete && state.magic == WARP_MAGIC && state.size == sizeof(state) &&
-        same_key(&state.key, expected) && state.checksum == checksum();
+    return complete && valid_state(expected);
 }
 
 static void capture(const struct checkpoint_key *expected)
@@ -112,15 +171,20 @@ static void capture(const struct checkpoint_key *expected)
    score, lives, difficulty and credits before native stage dispatch. */
 static void restore(void)
 {
-    enum { SOUND_RING = 0x1044C0u, COIN_BASE = 0x104020u };
+    enum { SOUND_RING = 0x1044C0u, COIN_BASE = 0x104020u,
+        SCORES = 0x104400u, INPUT_FIRST = system_inputs_ADDRESS,
+        INPUT_SIZE = p4_game_controls_last_ADDRESS + 1 - INPUT_FIRST };
     struct player_record player[CONSOLE_PLAYERS];
     unsigned char stacks[SSRIDERS_STACKS_END - SSRIDERS_STACKS];
     unsigned char regs[SSRIDERS_SAVED_REGISTERS_END - SSRIDERS_SAVED_REGISTERS];
-    unsigned char ring[128], coins[44], lost[CONSOLE_PLAYERS], chars[CONSOLE_PLAYERS];
+    unsigned char ring[128], coins[48], scores[80], controls[INPUT_SIZE];
+    unsigned char lost[CONSOLE_PLAYERS], chars[CONSOLE_PLAYERS];
     const uint32_t sound_read = sound_queue_read, sound_write = sound_queue_write, best = top_score;
     const uint16_t rng = random_state, rv = random_value;
     const uint8_t diff = difficulty_in_use, rank = difficulty_rank, closed = continues_closed;
     const uint8_t live_free_play = free_play, live_credited = slots_credited;
+    const uint8_t lives = lives_per_credit, demo = demo_sounds, stereo = power_on_sound_setting,
+        flip = flip_screen;
 
     for (unsigned i = 0; i < CONSOLE_PLAYERS; ++i) {
         player[i] = *PLAYER_RECORD(PLAYER_RECORD_ADDRESS(i));
@@ -131,6 +195,8 @@ static void restore(void)
     memcpy(regs, ssriders_work_ram_at(SSRIDERS_SAVED_REGISTERS, sizeof(regs)), sizeof(regs));
     memcpy(ring, ssriders_work_ram_at(SOUND_RING, sizeof(ring)), sizeof(ring));
     memcpy(coins, ssriders_work_ram_at(COIN_BASE, sizeof(coins)), sizeof(coins));
+    memcpy(scores, ssriders_work_ram_at(SCORES, sizeof(scores)), sizeof(scores));
+    memcpy(controls, ssriders_work_ram_at(INPUT_FIRST, sizeof(controls)), sizeof(controls));
 
     memcpy(&ssriders_board, state.board, sizeof(state.board));
     memcpy(ssriders_board.protection_ram, state.protection, sizeof(state.protection));
@@ -139,6 +205,8 @@ static void restore(void)
     memcpy(ssriders_work_ram_at(SSRIDERS_SAVED_REGISTERS, sizeof(regs)), regs, sizeof(regs));
     memcpy(ssriders_work_ram_at(SOUND_RING, sizeof(ring)), ring, sizeof(ring));
     memcpy(ssriders_work_ram_at(COIN_BASE, sizeof(coins)), coins, sizeof(coins));
+    memcpy(ssriders_work_ram_at(SCORES, sizeof(scores)), scores, sizeof(scores));
+    memcpy(ssriders_work_ram_at(INPUT_FIRST, sizeof(controls)), controls, sizeof(controls));
 
     for (unsigned i = 1; i < WARP_REGISTERS; ++i)
         *game_context[i] = state.reg[i];
@@ -152,6 +220,13 @@ static void restore(void)
     continues_closed = closed;
     free_play = live_free_play;
     slots_credited = live_credited;
+    lives_per_credit = lives;
+    demo_sounds = demo;
+    power_on_sound_setting = stereo;
+    if (flip_screen != flip) {
+        flip_screen = flip;
+        apply_screen_flip();
+    }
     for (unsigned i = 0; i < CONSOLE_PLAYERS; ++i) {
         struct player_record *p = PLAYER_RECORD(PLAYER_RECORD_ADDRESS(i));
         p->lives = player[i].lives;
@@ -178,7 +253,11 @@ bool boss_checkpoint_step(unsigned stage, unsigned seats, unsigned frames, bool 
             root, (unsigned long)WARP_MAGIC, stage + 1, seats, (unsigned long)k.characters,
             k.difficulty, k.region, k.loop);
         if (n < 0 || (size_t)n >= sizeof(path)) { path[0] = 0; return false; }
-        if (crossing && load(path, &k)) {
+        if (crossing && (
+#ifdef SSRIDERS_BOSS_BUILTINS
+            load_stock(&k) ||
+#endif
+            load(path, &k))) {
             restore();
             restored = true;
             return true;
@@ -219,7 +298,13 @@ static void scrub_run(void)
     scrub_ram(SSRIDERS_STACKS, SSRIDERS_STACKS_END - SSRIDERS_STACKS);
     scrub_ram(SSRIDERS_SAVED_REGISTERS, SSRIDERS_SAVED_REGISTERS_END - SSRIDERS_SAVED_REGISTERS);
     scrub_ram(0x1044C0u, 128);   /* Sound command ring. */
-    scrub_ram(0x104020u, 44);    /* Cabinet coin counters and current credits. */
+    scrub_ram(0x104020u, 48);    /* Cabinet coin counters and current credits. */
+    scrub_ram(0x104400u, 80);    /* Leaderboard, including initials. */
+    scrub_ram(system_inputs_ADDRESS, p4_game_controls_last_ADDRESS + 1 - system_inputs_ADDRESS);
+    scrub_ram(lives_per_credit_ADDRESS, 1);
+    scrub_ram(demo_sounds_ADDRESS, 1);
+    scrub_ram(power_on_sound_setting_ADDRESS, 1);
+    /* Keep flip_screen: it identifies the orientation of the saved video latches. */
     scrub_ram(sound_queue_write_ADDRESS, 8);
     scrub_ram(top_score_ADDRESS, 4);
     scrub_ram(random_value_ADDRESS, 4);

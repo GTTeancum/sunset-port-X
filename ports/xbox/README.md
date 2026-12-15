@@ -16,7 +16,8 @@ To build it with an icon, install Python 3 and Pillow 11.2+ and use a local PNG
 that you have permission to use (art is not bundled in this repository):
 
 ```sh
-make -f Makefile.xbox dashboard-xbe XBOX_DASHBOARD_ICON=/path/to/local-icon.png
+make -f Makefile.xbox dashboard-xbe XBOX_DASHBOARD_ICON=/path/to/local-icon.png \
+  XBOX_BOSS_CHECKPOINT_DIR=/path/to/checkpoints
 ```
 
 This writes `build/xbox-dashboard/default.xbe` from the clean executable in
@@ -47,10 +48,12 @@ export NXDK_DIR=/absolute/path/to/nxdk
 git -C "$NXDK_DIR" checkout 848bc0e9b4cfbc07905b95acd63d7a08f82f89dc
 git -C "$NXDK_DIR" submodule update --init --recursive
 export PATH="$NXDK_DIR/bin:$PATH"
-make -f Makefile.xbox -j4
+make -f Makefile.xbox XBOX_BOSS_CHECKPOINT_DIR=/path/to/checkpoints -j4
 ```
 
-No ROM is needed to compile. Use a separate checkout for host builds if
+For the checkpoint-enabled release, supply the private bank described below.
+For a compile-only build without ROM-derived input, set
+`XBOX_BOSS_LOCAL_ONLY=1`. Use a separate checkout for host builds if
 switching toolchains, to keep local build outputs separate.
 
 ## Install and play
@@ -84,21 +87,36 @@ cc -O2 -Wall -Wextra -fsanitize=undefined ports/xbox/pcm-bridge-test.c -o /tmp/s
 /tmp/sunset-pcm-test
 ```
 
-### Boss Rush checkpoints (experimental)
+## Boss Rush quick start
 
-The Xbox port learns an arena checkpoint the first time normal Boss Rush reaches
-a boss. A subsequent run with the same stage, loop, active seats / riders, region
-and difficulty can skip the hidden traversal. The wanted poster, original boss
-spawn and intro still run. Scores, lives, next extends, credits and audio state
-are taken from the current run, not restored from the recording. No extra game
-assets or pre-generated checkpoints are distributed.
+The Xbox release XBE includes compressed, verified checkpoints for all eight
+bosses, every distinct rider lineup, and each of the eight difficulties in
+the supported four-player EAC set (960 exact matches). The wanted poster and
+boss intro still play; even on a fresh install the game skips the hidden
+stage traversal. It loads just the matching checkpoint and keeps the current
+run’s scores, lives, credits, controls, leaderboard, and audio settings.
 
-A new install still uses the normal Boss Rush transition the first time. If the
-last stage's crossing hands control back at its Gatling-gun gate, finish that
-approach normally; reaching Richard Rose allows the port to learn the checkpoint.
-A missing, incompatible, corrupt or unwritable cache falls back to normal play.
-Delete an invalid cache to let the Xbox learn that approach again.
-The caches are local files named `E:\ssr-br*.dat`; removing them only clears
-the learned boss approaches. Add `E:\ssriders-boss-warp-off.flag` before launch to
-disable both checkpoint loading and learning. The files are native to this Xbox
-build family, not portable save states.
+The first-loop EAC bank is built from a privately supplied original ROM set.
+No ROM, extracted assets, or captured arena data are tracked in this branch.
+From a Linux build checkout with `tools/core` initialized, generate and
+verify the bank in a new empty directory, then pass that directory to nxdk:
+
+```sh
+bash ports/xbox/boss_checkpoint_tools/generate.sh /path/to/ssriders.zip /path/to/checkpoints
+make -f Makefile.xbox XBOX_BOSS_CHECKPOINT_DIR=/path/to/checkpoints -j4
+```
+
+Use the same variable when making `dashboard-xbe`. A release build fails
+instead of accepting a partial bank. For development only,
+`XBOX_BOSS_ALLOW_PARTIAL=1` permits an incomplete bank, or
+`XBOX_BOSS_LOCAL_ONLY=1` builds the old learning-only behavior with no
+private capture files. The separate no-ROM loader regression is
+`sh tests/xbox/boss_checkpoint/run.sh .`.
+
+A missing or incompatible key falls back to the local cache, and then to
+the normal stage traversal if that cache is absent or invalid. An otherwise
+uncovered Richard Rose approach may require taking control at the Gatling
+gate. A completed native boss entry can then be learned locally. Delete an
+invalid `E:\ssr-br*.dat` cache to relearn that entry; add
+`E:\ssriders-boss-warp-off.flag` before launch to disable both quick-load
+and learning. These checkpoints are not interchangeable game saves.
