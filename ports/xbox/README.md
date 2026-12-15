@@ -83,3 +83,22 @@ To run the PCM stream check on a host (no ROM needed):
 cc -O2 -Wall -Wextra -fsanitize=undefined ports/xbox/pcm-bridge-test.c -o /tmp/sunset-pcm-test
 /tmp/sunset-pcm-test
 ```
+
+### Boss Rush checkpoints (experimental)
+
+The Xbox port learns an arena checkpoint the first time normal Boss Rush reaches
+a boss. A subsequent run with the same stage, loop, active seats / riders, region
+and difficulty can skip the hidden traversal. The wanted poster, original boss
+spawn and intro still run. Scores, lives, next extends, credits and audio state
+are taken from the current run, not restored from the recording. No extra game
+assets or pre-generated checkpoints are distributed.
+
+A new install still uses the normal Boss Rush transition the first time. If the
+last stage's crossing hands control back at its Gatling-gun gate, finish that
+approach normally; reaching Richard Rose allows the port to learn the checkpoint.
+A missing, incompatible, corrupt or unwritable cache falls back to normal play.
+Delete an invalid cache to let the Xbox learn that approach again.
+The caches are local files named `E:\ssr-br*.dat`; removing them only clears
+the learned boss approaches. Add `E:\ssriders-boss-warp-off.flag` before launch to
+disable both checkpoint loading and learning. The files are native to this Xbox
+build family, not portable save states.

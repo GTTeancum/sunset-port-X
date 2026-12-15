@@ -3,6 +3,7 @@
 #include <hal/xbox.h>
 #include <string.h>
 #include "console.h"
+#include "boss_checkpoint.h"
 #include "pcm_bridge.h"
 #include "xbox_pcm.h"
 #include <hal/video.h>
@@ -288,6 +289,7 @@ static void end_frame(void)
     console_wide_frame();
     uint64_t a = ticks();
     game_end_frame();
+    boss_checkpoint_flush();
     if (audio) {
         size_t n = 0;
         const int16_t *out = ssriders_sound_mix(&n);
@@ -399,6 +401,7 @@ int main(void)
         console_settings.pixels = PIXELS_SHARP;
         ssriders_video_reset();
         console_attach("D:\\");
+        boss_checkpoint_open("E:\\");
         program_vblank_end = ssriders_video_vblank_end;
         program_vblank_start = video_start;
         program_frame_done = end_frame;
