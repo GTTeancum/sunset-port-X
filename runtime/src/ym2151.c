@@ -256,6 +256,29 @@ static uint32_t attenuation_to_volume(uint32_t attenuation)
 	return ((volume_mantissa[attenuation & 0xff] | 0x400u) << 2) >> (attenuation >> 8);
 }
 
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+/* Same ROMs expanded once. A signed lookup replaces the per-operator
+ * quarter-wave reflection, mantissa shift and sign fixup. The largest
+ * quarter_sine entry is 0x859 and the envelope is at most 0x3ff << 2. */
+enum { WAVE_BANK = 0x859 + (0x3ff << 2) + 1 };
+static uint16_t g_wave_index[1024];
+static int16_t g_wave_level[WAVE_BANK * 2];
+static void build_wave_tables(void)
+{
+	for (unsigned i = 0; i < 1024; ++i)
+	{
+		const unsigned s = sine_attenuation(i);
+		g_wave_index[i] = (uint16_t)((s & 0x7fff) + ((s & 0x8000) ? WAVE_BANK : 0));
+	}
+	for (unsigned i = 0; i < WAVE_BANK; ++i)
+	{
+		int16_t v = (int16_t)attenuation_to_volume(i);
+		g_wave_level[i] = v;
+		g_wave_level[i + WAVE_BANK] = -v;
+	}
+}
+#endif
+
 /* ymfm's opm_key_code_to_phase_step: the block, the key code (12 notes over 16 values) and its fraction,
    moved by 'delta' 64ths of a semitone, as a phase step */
 static uint32_t key_code_to_phase_step(uint32_t block_frequency, int32_t delta)
@@ -545,11 +568,16 @@ static int32_t operator_output(const ssriders_ym2151 *chip, uint32_t at, const s
 	if (op->attenuation > QUIET)
 		return 0;
 
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+	const uint32_t env = envelope_attenuation(chip, at, op, am_offset) << 2;
+	return g_wave_level[g_wave_index[point & 0x3ff] + env];
+#else
 	const uint32_t sine = sine_attenuation(point & 0x3ff);
 	const uint32_t envelope = envelope_attenuation(chip, at, op, am_offset) << 2;
 	const int32_t volume = (int32_t)attenuation_to_volume((sine & 0x7fff) + envelope);
 
 	return (sine & 0x8000) ? -volume : volume;
+#endif
 }
 
 /* The noise in place of channel 7's last operator: the envelope's volume, its sign from the noise */
@@ -703,6 +731,25 @@ static void clock_chip(ssriders_ym2151 *chip)
 		chip->envelope_counter++;
 
 	const int32_t lfo_pm = clock_noise_and_lfo(chip);
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+	/* With PM depth zero refresh_values always stores fixed steps.
+	 * Each operator is independent until channel_output. */
+	if (!pm_depth(chip))
+	{
+		for (unsigned i = 0; i < SSRIDERS_YM2151_CHANNELS; i++)
+		{
+			ssriders_ym2151_channel *channel = &chip->channels[i];
+			channel->feedback[0] = channel->feedback[1];
+			channel->feedback[1] = channel->feedback_next;
+		}
+		if (!(chip->envelope_counter & 3u))
+			for (unsigned i = 0; i < SSRIDERS_YM2151_OPERATORS; i++)
+				clock_envelope(&chip->operators[i], chip->envelope_counter >> 2);
+		for (unsigned i = 0; i < SSRIDERS_YM2151_OPERATORS; i++)
+			chip->operators[i].phase += chip->operators[i].step;
+		return;
+	}
+#endif
 
 	for (uint32_t index = 0; index < SSRIDERS_YM2151_CHANNELS; index++)
 	{
@@ -767,6 +814,9 @@ void ssriders_ym2151_init(ssriders_ym2151 *chip)
 	chip->update_irq = update_irq;
 	chip->noise_lfsr = 1;
 	make_lfo_waveforms(chip);
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+	build_wave_tables();
+#endif
 	for (uint32_t index = 0; index < SSRIDERS_YM2151_CHANNELS; index++)
 		for (int op = 0; op < 4; op++)
 			chip->channels[index].operators[op] = &chip->operators[index + operator_slots[op]];
@@ -859,6 +909,11 @@ static int32_t roundtrip_fp(int32_t value)
 	if (value > 32767)
 		return 32767;
 	scan = (uint32_t)(value ^ (value >> 31)) << 17;
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+	/* BSR on Pentium III. Bit 25 provides the same floor of 1 and
+	 * ensures the leading-zero operation never sees zero. */
+	exponent = 7 - __builtin_clz(scan | (1u << 25));
+#else
 	exponent = 7;
 	while (exponent > 0 && !(scan & 0x80000000u))
 	{
@@ -867,6 +922,7 @@ static int32_t roundtrip_fp(int32_t value)
 	}
 	if (exponent < 1)
 		exponent = 1;
+#endif
 	return value & ~((1 << (exponent - 1)) - 1);
 }
 

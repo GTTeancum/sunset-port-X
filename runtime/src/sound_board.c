@@ -138,7 +138,29 @@ static bool fm_is_busy(void *host)
 
 /* ---- the K053260 ---- */
 
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+/* The first Z80 cycle at or after each 16-clock K053260 edge. Replace the
+ * 32-bit CPU's software 64-bit divide on every poll with the very same
+ * ceiling division carried forward: floor((n*N + D - 1)/D), n = 1, 2, ...
+ * No timer event, sample or Z80 step is coalesced. */
+static uint64_t g_pcm_edge;
+static uint32_t g_pcm_remainder;
+
+static inline void next_pcm_edge(void)
+{
+	const uint32_t n = TIMER_CLOCKS * SSRIDERS_SOUND_CPU_CLOCK;
+	const uint32_t d = SSRIDERS_SOUND_CLOCK;
+	g_pcm_edge += n / d;
+	g_pcm_remainder += n % d;
+	if (g_pcm_remainder >= d)
+	{
+		g_pcm_remainder -= d;
+		g_pcm_edge++;
+	}
+}
+#else
 static uint64_t g_timer_steps;    /* the timer's steps taken: step n is at the chip's clock 16 (n + 1) */
+#endif
 
 static void pcm_catch_up(uint64_t cycle)
 {
@@ -171,7 +193,11 @@ void sound_timers_due(uint64_t cycle)
 	/* (its SH1 pulses, at every fourth step from the first, are the Z80's NMI where FC00 armed it: sound_cpu.c) */
 	for (;;)
 	{
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+		const uint64_t when = g_pcm_edge;
+#else
 		const uint64_t when = sound_chip_to_z80((uint64_t)TIMER_CLOCKS * (g_timer_steps + 1));
+#endif
 
 		if (when > cycle)
 			break;
@@ -179,7 +205,11 @@ void sound_timers_due(uint64_t cycle)
 		if (ssriders_k053260_step_timer(&ssriders_sound.pcm))
 			sound_cpu_sh1(when);
 		g_now_override = NO_TIME;
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+		next_pcm_edge();
+#else
 		g_timer_steps++;
+#endif
 	}
 }
 
@@ -329,7 +359,13 @@ const char *ssriders_sound_init(void)
 	g_deadline[0] = g_deadline[1] = NO_TIME;
 	g_busy_until = 0;
 	g_now_override = NO_TIME;
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+	g_pcm_edge = 0;
+	g_pcm_remainder = SSRIDERS_SOUND_CLOCK - 1;
+	next_pcm_edge();
+#else
 	g_timer_steps = 0;
+#endif
 	reset_samples(&g_fm_samples);
 	reset_samples(&g_pcm_samples);
 	sound_cpu_reset(sound_z80_time(ssriders_board.cycles));

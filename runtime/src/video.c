@@ -154,6 +154,29 @@ static uint16_t g_palette_raw[COLOURS];
 static float g_bank_contrast[COLOURS / 256];
 static bool g_made;
 
+#if defined(SSRIDERS_XBOX_FIXED_VIDEO) && !defined(SSRIDERS_XBOX_REFERENCE_VIDEO)
+/* Sprite and tile banks are immutable after the Xbox loads the game. Cache
+   unpacked 4-bit pens only (not palette, shadows, priority, or scroll state).
+   Tags are code+1 so clearing them on video reset also handles replaced assets. */
+typedef struct
+{
+	uint32_t rows[8];
+	uint16_t tag;
+	bool empty;
+} xbox_tile_decode;
+
+typedef struct
+{
+	uint64_t rows[16];
+	uint16_t tag;
+} xbox_cell_decode;
+
+static xbox_tile_decode g_xbox_tile_decode[512];
+static xbox_cell_decode g_xbox_cell_decode[256];
+#define XBOX_RENDER_PREP
+#endif
+
+
 static void mark_tile(int map, int index)
 {
 	g_layers[map].dirty[index] = true;
@@ -229,7 +252,11 @@ static void load_chips(void)
 	/* (the writes in the RAM's order; a stretch nothing wrote to is passed at once) */
 	_Static_assert(SSRIDERS_TILE_RAM_SIZE % 64 == 0, "the tile RAM compared in stretches of 64 bytes");
 	for (int stretch = 0; stretch < SSRIDERS_TILE_RAM_SIZE; stretch += 64)
+#ifdef XBOX_RENDER_PREP
+		if (__builtin_memcmp(&g_tile_ram[stretch], &ssriders_board.tile_ram[stretch], 64) != 0)
+#else
 		if (memcmp(&g_tile_ram[stretch], &ssriders_board.tile_ram[stretch], 64) != 0)
+#endif
 			for (int offset = stretch; offset < stretch + 64; offset++)
 				if (g_tile_ram[offset] != ssriders_board.tile_ram[offset])
 					tile_chip_write(offset, ssriders_board.tile_ram[offset]);
@@ -237,6 +264,10 @@ static void load_chips(void)
 
 void ssriders_video_reset(void)
 {
+#ifdef XBOX_RENDER_PREP
+	memset(g_xbox_tile_decode, 0, sizeof(g_xbox_tile_decode));
+	memset(g_xbox_cell_decode, 0, sizeof(g_xbox_cell_decode));
+#endif
 	memset(g_tile_ram, 0, sizeof(g_tile_ram));
 	g_address_map = g_scroll_control = g_tile_flip = 0;
 	memset(g_char_rom_bank, 0, sizeof(g_char_rom_bank));
@@ -413,6 +444,28 @@ static inline uint32_t tile_row(int code, int row)
 /* (whether none of a row's eight pens is 0) */
 #define NO_PEN_0(pens)  ((((pens) | (pens) >> 1 | (pens) >> 2 | (pens) >> 3) & 0x11111111u) == 0x11111111u)
 
+#ifdef XBOX_RENDER_PREP
+/* Uniform scroll usually draws the whole tile. Decode its rows on the
+   first use only; the mixed-scroll path still reads single rows. */
+static inline const xbox_tile_decode *xbox_tile(int code)
+{
+	xbox_tile_decode *entry = &g_xbox_tile_decode[(code ^ (code >> 9)) & 511];
+
+	if (entry->tag != code + 1)
+	{
+		uint32_t any = 0;
+
+		for (int row = 0; row < 8; ++row)
+		{
+			entry->rows[row] = tile_row(code, row);
+			any |= entry->rows[row];
+		}
+		entry->empty = !any;
+		entry->tag = (uint16_t)(code + 1);
+	}
+	return entry;
+}
+#else
 /* (whether a tile shows nothing: its eight rows empty) */
 static inline bool tile_empty(int code)
 {
@@ -421,6 +474,7 @@ static inline bool tile_empty(int code)
 	memcpy(rows, &game_tiles[(size_t)code * 32u], sizeof(rows));
 	return !(rows[0] | rows[1] | rows[2] | rows[3]);
 }
+#endif
 
 /* A run of a tile row's pixels over a line of the bitmap, without its pen 0, marked 'priority' in the priority
    bitmap: 'run' pixels from 'line' and 'line_priority' on, the row's columns from 'column' on (to the right, or to
@@ -506,13 +560,22 @@ static void draw_layer(int map, uint8_t priority, const clip_rect *window, int s
 				run = 8 - (px & 7);
 				if (run > window->right - x + 1)
 					run = window->right - x + 1;
+#ifdef XBOX_RENDER_PREP
+				const xbox_tile_decode *decoded = xbox_tile(info->code);
+				if (decoded->empty)
+#else
 				if (tile_empty(info->code))
+#endif
 					continue;
 				for (int index = 0; index < lines; index++)
 				{
 					/* (the line's row of the tile: the map's rows go up the screen when flipped) */
 					const int row = (flipped ? map_y - index : map_y + index) & 7;
+#ifdef XBOX_RENDER_PREP
+					const uint32_t pens = decoded->rows[info->flip_y ? 7 - row : row];
+#else
 					const uint32_t pens = tile_row(info->code, info->flip_y ? 7 - row : row);
+#endif
 
 					if (pens)
 						draw_tile_run(&g_bitmap[AT(x, y + index)], &g_priority[AT(x, y + index)],
@@ -590,6 +653,21 @@ static uint64_t cell_row(int code, int y)
 	return (uint64_t)planes_row(data) | (uint64_t)planes_row(data + 32) << 32;
 }
 
+#ifdef XBOX_RENDER_PREP
+static inline const xbox_cell_decode *xbox_cell(int code)
+{
+	xbox_cell_decode *entry = &g_xbox_cell_decode[(code ^ (code >> 8)) & 255];
+
+	if (entry->tag != code + 1)
+	{
+		for (int row = 0; row < 16; ++row)
+			entry->rows[row] = cell_row(code, row);
+		entry->tag = (uint16_t)(code + 1);
+	}
+	return entry;
+}
+#endif
+
 /* drawgfx's PIXEL_OP_REBASE_TRANSTABLE16_PRIORITY: a pixel of a cell over the bitmap, by the pen's draw mode
    (never pen 0, which draws nothing), unless the priority bitmap says something nearer is there; the shadow table
    is the palette's shadow mode's (g_shade) */
@@ -652,9 +730,16 @@ static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left, 
 	mask |= 1u << 31;
 	colour = 16 * (colour % COLOUR_CODES);
 	code %= SPRITE_CELLS;
+#ifdef XBOX_RENDER_PREP
+	const xbox_cell_decode *decoded = xbox_cell(code);
+#endif
 	for (int y = top; y <= bottom; y++, source_y += flip_y ? -1 : 1)
 	{
+#ifdef XBOX_RENDER_PREP
+		const uint64_t pens = decoded->rows[source_y];
+#else
 		const uint64_t pens = cell_row(code, source_y);
+#endif
 		uint16_t *line = &g_bitmap[AT(left, y)];
 		uint8_t *line_priority = &g_priority[AT(left, y)];
 
@@ -723,9 +808,16 @@ static void draw_cell_zoomed(int code, int colour, bool flip_x, bool flip_y, int
 		source_y = (int32_t)(height - 1) * dy - source_y;
 		dy = -dy;
 	}
+#ifdef XBOX_RENDER_PREP
+	const xbox_cell_decode *decoded = xbox_cell(code);
+#endif
 	for (int y = top; y <= bottom; y++, source_y += dy)
 	{
+#ifdef XBOX_RENDER_PREP
+		const uint64_t pens = decoded->rows[source_y >> 16];
+#else
 		const uint64_t pens = cell_row(code, source_y >> 16);
+#endif
 		uint16_t *line = &g_bitmap[AT(left, y)];
 		uint8_t *line_priority = &g_priority[AT(left, y)];
 		int32_t sx = source_x;
@@ -1040,8 +1132,18 @@ static void dimming(float *contrasts)
 static void line_colours(uint32_t *colours, const uint16_t *pixels, int count)
 {
 	for (int x = 0; x < count; x++)
+#ifdef XBOX_RENDER_PREP
+		/* Background and both producers use pens below COLOURS. Shadow and
+		   highlight only add a bank to a pen still below COLOURS. */
+		colours[x] = g_pens[pixels[x]];
+#else
 		colours[x] = g_pens[pixels[x] % (3 * COLOURS)];
+#endif
 }
+
+#ifdef XBOX_RENDER_PREP
+#include "xbox_tile_planes.h"
+#endif
 
 /* tmnt2.cpp's ssriders_state::screen_update: the shadow mode, lgtnfght's screen update (the layers and the
    sprites), the dimming */
@@ -1088,19 +1190,24 @@ static void draw(ssriders_frame *frame)
 	const int width = g_visible.right - g_visible.left + 1;
 	const bool wide = width > SSRIDERS_VIDEO_WIDTH;
 
-	for (int y = CLIP_TOP; y <= CLIP_BOTTOM; y++)
+#ifdef XBOX_RENDER_PREP
+	if (!xbox_composite_layers(order, 16 * background))
+#endif
 	{
-		uint16_t *line = &g_bitmap[AT(g_visible.left, y)];
+		for (int y = CLIP_TOP; y <= CLIP_BOTTOM; y++)
+		{
+			uint16_t *line = &g_bitmap[AT(g_visible.left, y)];
 
-		for (int x = 0; x < width; x++)
-			line[x] = (uint16_t)(16 * background);
-		memset(&g_priority[AT(g_visible.left, y)], 0, (size_t)width);
+			for (int x = 0; x < width; x++)
+				line[x] = (uint16_t)(16 * background);
+			memset(&g_priority[AT(g_visible.left, y)], 0, (size_t)width);
+		}
+		for (int pass = 0; pass < 3; pass++)
+			if (order[pass] == 0)
+				draw_fixed_layer((uint8_t)(1 << pass));
+			else
+				draw_layer(order[pass], (uint8_t)(1 << pass), &g_visible, 0);
 	}
-	for (int pass = 0; pass < 3; pass++)
-		if (order[pass] == 0)
-			draw_fixed_layer((uint8_t)(1 << pass));
-		else
-			draw_layer(order[pass], (uint8_t)(1 << pass), &g_visible, 0);
 	draw_sprites(highlights);
 
 	dimming(contrasts);
