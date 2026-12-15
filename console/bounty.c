@@ -38,6 +38,7 @@
  *    and buttons go nowhere and their boxes are blank.
  */
 #include "console_internal.h"
+#include "boss_checkpoint.h"
 
 #include <stdio.h>
 
@@ -193,6 +194,9 @@ static void keep_lives(void)
 
 void bounty_game_begins(void)
 {
+#if defined(SSRIDERS_BOSS_BANK) || defined(SSRIDERS_BOSS_CAPTURE)
+	boss_checkpoint_begin();
+#endif
 	stage_pending = console.hunt == HUNT_BONUS_STAGES;
 	bonus_round = 0;
 	settle = 0;
@@ -210,7 +214,7 @@ static void put_stage(uint8_t stage)
 	bounty_index = (uint8_t)((stage > 1u) + (stage > 4u));    /* (the bonus rounds before it, as the program counts) */
 }
 
-static void crossing_ends(void)
+static void restore_crossing_stats(void)
 {
 	for (int seat = 0; seat < CONSOLE_PLAYERS; seat++)
 		if (saved_seats & SEAT_BIT(seat))
@@ -223,6 +227,11 @@ static void crossing_ends(void)
 			PLAYER_RECORD(record)->next_extend = saved[seat].next_extend;
 			RAM8(p1_lives_lost_ADDRESS + (uint32_t)seat) = saved[seat].lives_lost;
 		}
+}
+
+static void crossing_ends(void)
+{
+    restore_crossing_stats();
 	saved_seats = 0u;
 	crossing = false;
 }
@@ -276,6 +285,9 @@ static void boss_rush_frame(void)
 	if (game_scene == SCENE_POSTER && stage_number == rush_stage + 1)
 	{
 		rush_stage = stage_number;
+#if defined(SSRIDERS_BOSS_BANK) || defined(SSRIDERS_BOSS_CAPTURE)
+		boss_checkpoint_begin();
+#endif
 		crossing = true;
 		rush_frames = 0u;
 		saved_seats = 0u;
@@ -284,6 +296,11 @@ static void boss_rush_frame(void)
 	if (game_scene == SCENE_STAGE_END && scene_step == STAGE_END_SEQUENCE
 		&& (stage_number == bonus_stages[0] || stage_number == bonus_stages[1]))
 		scene_step = STAGE_END_NEXT;
+#if defined(SSRIDERS_BOSS_BANK) || defined(SSRIDERS_BOSS_CAPTURE)
+    if (game_scene == SCENE_STAGE && scene_step == 0 && stage_number == rush_stage &&
+        boss_checkpoint_step(stage_number, seats_in(), rush_frames, crossing))
+        restore_crossing_stats(); /* Keep real stats, not temporary crossing lives. */
+#endif
 	if (!crossing || game_scene != SCENE_STAGE)
 		return;
 	if (++rush_frames >= RUSH_MOST_FRAMES)
@@ -469,6 +486,10 @@ void draw_player_status(uint32_t sprite_destination, uint32_t *p_input_flags, ui
 void set_boss_health_by_player_count(uint32_t object, uint32_t table)
 {
 	original_set_boss_health_by_player_count(object, table);
+#ifdef SSRIDERS_BOSS_CAPTURE
+    if (console.page == PAGE_GAME && console.hunt == HUNT_BOSS_RUSH)
+        boss_checkpoint_spawn(stage_number, seats_in(), table);
+#endif
 	if (console.page == PAGE_GAME && console.hunt == HUNT_BOSS_RUSH && crossing
 		&& table != type_8_parts_difficulty_ADDRESS)
 		crossing_ends();

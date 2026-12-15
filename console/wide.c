@@ -1618,3 +1618,85 @@ int console_wide_gone_check(char *text, size_t size)
 
 	return count_in_sides(&seen, false, "gone in sight", text, size);
 }
+
+#if defined(SSRIDERS_BOSS_BANK) || defined(SSRIDERS_BOSS_CAPTURE)
+#include "boss_wide.h"
+
+/* Save the map rings and game window, not WIDE AUTO's monitor setting or the
+   original window-box bytes. The latter belong to the current loaded game. */
+#define WIDE_HEAD(X) \
+	X(g_side) X(g_left) X(g_right) X(g_hidden_left) X(g_hidden_right) \
+	X(g_menus) X(g_presentation)
+#define WIDE_LAYERS_STATE(X) \
+	X(g_ring_top[layer]) X(g_ring_height[layer]) X(g_ring_dirty[layer]) X(g_ring_view[layer])
+#define WIDE_TAIL(X) \
+	X(g_train_gone) X(g_boxes_left) X(g_boxes_right) \
+	X(screen_more_left) X(screen_more_right) X(g_edges_left) X(g_edges_right)
+
+_Static_assert(BOSS_WIDE_WORDS == 7 + WIDE_LAYERS * (RING_TILES_X + 4) + 7 + SLOT_COUNT + 2 * WAVE_SLOT_COUNT,
+	"Change the Boss Rush wire schema if WIDE state changes");
+
+void boss_wide_checkpoint_save(uint32_t words[BOSS_WIDE_WORDS])
+{
+	size_t at = 0;
+#define SAVE(value) words[at++] = (uint32_t)(value);
+	WIDE_HEAD(SAVE)
+	for (int layer = 0; layer < WIDE_LAYERS; ++layer)
+	{
+		for (int column = 0; column < RING_TILES_X; ++column)
+			SAVE(g_ring_column[layer][column])
+		WIDE_LAYERS_STATE(SAVE)
+	}
+	WIDE_TAIL(SAVE)
+	for (int i = 0; i < SLOT_COUNT; ++i)
+		SAVE(g_block_due[i])
+	for (int i = 0; i < WAVE_SLOT_COUNT; ++i)
+	{
+		SAVE(g_path_waves[i].due)
+		SAVE(g_path_waves[i].y)
+	}
+#undef SAVE
+}
+
+static int checkpoint_signed(uint32_t value)
+{
+	return (int)(value <= INT32_MAX ? (int64_t)value : (int64_t)value - INT64_C(4294967296));
+}
+
+void boss_wide_checkpoint_load(const uint32_t words[BOSS_WIDE_WORDS])
+{
+	size_t at = 0;
+#define LOAD(value) value = checkpoint_signed(words[at++]);
+	WIDE_HEAD(LOAD)
+	for (int layer = 0; layer < WIDE_LAYERS; ++layer)
+	{
+		for (int column = 0; column < RING_TILES_X; ++column)
+			LOAD(g_ring_column[layer][column])
+		WIDE_LAYERS_STATE(LOAD)
+	}
+	LOAD(g_train_gone)
+	const int collision_left = checkpoint_signed(words[at++]);
+	const int collision_right = checkpoint_signed(words[at++]);
+	LOAD(screen_more_left)
+	LOAD(screen_more_right)
+	LOAD(g_edges_left)
+	LOAD(g_edges_right)
+	for (int i = 0; i < SLOT_COUNT; ++i)
+		LOAD(g_block_due[i])
+	for (int i = 0; i < WAVE_SLOT_COUNT; ++i)
+	{
+		LOAD(g_path_waves[i].due)
+		LOAD(g_path_waves[i].y)
+	}
+#undef LOAD
+
+	/* Widen the current game's own tables; don't import donor code or data. */
+	widen_boxes(collision_left, collision_right);
+	const int left = g_left + g_hidden_left, right = g_right + g_hidden_right;
+	ssriders_video_set_wide(left, right);
+	ssriders_video_set_fixed_band((right - left) / 2, SSRIDERS_VIDEO_HEIGHT);
+}
+#undef WIDE_HEAD
+#undef WIDE_LAYERS_STATE
+#undef WIDE_TAIL
+#endif

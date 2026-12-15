@@ -16,6 +16,7 @@
  *    dispatch_game_mode_scene.
  */
 #include "console_internal.h"
+#include "boss_checkpoint.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -33,6 +34,9 @@ console_state_t console = { .controls_waiting = -1, .stereo_sent = -1, .seat = {
 
 bool console_attach(const char *folder)
 {
+#if defined(SSRIDERS_BOSS_BANK) || defined(SSRIDERS_BOSS_CAPTURE)
+	boss_checkpoint_assets_loaded();
+#endif
 	console_open_page(PAGE_PRESENTATION);
 	presentation_start();
 	wide_power_on();

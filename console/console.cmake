@@ -93,3 +93,68 @@ if(TARGET ssriders)
 			COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:ssriders_console>)
 	endif()
 endif()
+
+# Optional read-only Boss Rush arenas. Owned game data is never part of the
+# source tree or required by the normal build; see tools/boss_rush/README.md.
+set(SSRIDERS_BOSS_RUSH_BANK "" CACHE FILEPATH "Private, source-matched Boss Rush arena bank")
+option(SSRIDERS_BOSS_RUSH_CAPTURE "Build the private native Boss Rush capture fixture" OFF)
+option(SSRIDERS_BOSS_RUSH_TEST_PARTIAL "Allow a partial arena bank for local tests" OFF)
+mark_as_advanced(SSRIDERS_BOSS_RUSH_CAPTURE SSRIDERS_BOSS_RUSH_TEST_PARTIAL)
+if(SSRIDERS_BOSS_RUSH_BANK OR SSRIDERS_BOSS_RUSH_CAPTURE)
+	find_package(Python3 REQUIRED COMPONENTS Interpreter)
+	set(boss_tools "${CMAKE_SOURCE_DIR}/tools/boss_rush")
+endif()
+if(SSRIDERS_BOSS_RUSH_BANK)
+	if(NOT SSRIDERS_DECOMPILED_DIR STREQUAL "${CMAKE_SOURCE_DIR}/src")
+		message(FATAL_ERROR "A Boss Rush arena bank requires this checkout's exact game sources")
+	endif()
+	set(boss_generated "${CMAKE_CURRENT_BINARY_DIR}/boss_rush_bank.c")
+	file(GLOB_RECURSE boss_source_inputs CONFIGURE_DEPENDS
+		"${CMAKE_SOURCE_DIR}/src/*.c" "${CMAKE_SOURCE_DIR}/src/*.h"
+		"${CMAKE_SOURCE_DIR}/console/*.c" "${CMAKE_SOURCE_DIR}/console/*.h"
+		"${CMAKE_SOURCE_DIR}/runtime/*.c" "${CMAKE_SOURCE_DIR}/runtime/*.h")
+	set(boss_partial)
+	if(SSRIDERS_BOSS_RUSH_TEST_PARTIAL)
+		list(APPEND boss_partial --test-partial)
+	endif()
+	add_custom_command(OUTPUT "${boss_generated}"
+		COMMAND "${Python3_EXECUTABLE}" "${boss_tools}/bank.py"
+			--root "${CMAKE_SOURCE_DIR}" ${boss_partial}
+			embed "${SSRIDERS_BOSS_RUSH_BANK}" "${boss_generated}"
+		DEPENDS "${SSRIDERS_BOSS_RUSH_BANK}" "${boss_tools}/bank.py" ${boss_source_inputs}
+		VERBATIM)
+	add_library(ssriders_boss_bank_data OBJECT "${boss_generated}")
+	target_sources(ssriders_console_game PRIVATE $<TARGET_OBJECTS:ssriders_boss_bank_data>)
+	target_compile_definitions(ssriders_console_game PRIVATE SSRIDERS_BOSS_BANK)
+endif()
+if(SSRIDERS_BOSS_RUSH_CAPTURE)
+	if(CMAKE_CROSSCOMPILING OR SSRIDERS_DEVICE)
+		message(FATAL_ERROR "Generate Boss Rush captures with a native developer build")
+	endif()
+	set(boss_fixture "${CMAKE_CURRENT_BINARY_DIR}/boss_rush_fixture.c")
+	add_custom_command(OUTPUT "${boss_fixture}"
+		COMMAND "${Python3_EXECUTABLE}" "${boss_tools}/capture_hooks.py"
+			"${CMAKE_SOURCE_DIR}/console/bounty.c" "${boss_fixture}"
+		DEPENDS "${boss_tools}/capture_hooks.py" "${CMAKE_SOURCE_DIR}/console/bounty.c"
+		VERBATIM)
+	set(boss_capture_sources ${SSRIDERS_CONSOLE_SOURCES})
+	list(REMOVE_ITEM boss_capture_sources "${CMAKE_SOURCE_DIR}/console/bounty.c")
+	add_library(ssriders_boss_capture_game STATIC ${SSRIDERS_GAME_SOURCES} ${boss_capture_sources} "${boss_fixture}")
+	target_include_directories(ssriders_boss_capture_game PUBLIC runtime/include ${SSRIDERS_DECOMPILED_DIR} console
+		PRIVATE runtime/src)
+	target_compile_definitions(ssriders_boss_capture_game PUBLIC SSRIDERS_CONSOLE SSRIDERS_BOSS_CAPTURE
+		SSRIDERS_VERSION="${SSRIDERS_CONSOLE_VERSION}")
+	target_link_libraries(ssriders_boss_capture_game PUBLIC ssriders_runtime ssriders_sound ssriders_rom_set arcade_assets)
+	if(MSVC)
+		target_compile_options(ssriders_boss_capture_game PRIVATE /bigobj /wd4244 /wd4146)
+	else()
+		target_compile_options(ssriders_boss_capture_game PRIVATE -fno-strict-aliasing)
+	endif()
+	if(SSRIDERS_BOSS_RUSH_BANK)
+		target_sources(ssriders_boss_capture_game PRIVATE $<TARGET_OBJECTS:ssriders_boss_bank_data>)
+		target_compile_definitions(ssriders_boss_capture_game PRIVATE SSRIDERS_BOSS_BANK)
+	endif()
+	add_executable(ssriders_boss_capture "${boss_tools}/capture.c")
+	target_link_libraries(ssriders_boss_capture PRIVATE ssriders_boss_capture_game)
+	ssriders_console_files(ssriders_boss_capture)
+endif()
