@@ -871,7 +871,11 @@ void menu_overlay(console_picture *picture)
 void menu_pause_overlay(console_picture *picture, int choice)
 {
 	dim(picture, 0, SSRIDERS_VIDEO_HEIGHT, 96);
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+	draw_text_centred(picture, 64, 2, INK_HEADING, "PAUSED");
+#else
 	draw_text_centred(picture, 64, 2, INK_HEADING, "PAUSE");
+#endif
 	for (int item = 0; item < CONSOLE_PAUSE_ITEMS; item++)
 		draw_text_centred(picture, 100 + item * LINE_HEIGHT, 1, item == choice ? INK_GOLD : INK_WHITE,
 			pause_items[item]);

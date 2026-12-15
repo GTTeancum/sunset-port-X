@@ -275,7 +275,7 @@ static void end_frame(void)
 {
     uint8_t players[CONSOLE_PLAYERS], starts, backs;
     read_pads(players, &starts, &backs);
-    int pause = backs && !console_coins_on() && console_can_pause();
+    bool pause = false;
     for (int i = 0; i < CONSOLE_PLAYERS; ++i) {
         unsigned mask = 1u << i;
         if ((starts & mask) && console_start_pauses(i)) {

@@ -62,7 +62,7 @@ can keep their ROM zip and cache and replace only the XBE. No ROM, cache,
 firmware or disk image is supplied by this fork.
 
 - **Menus:** D-pad / left stick, A or X to select, B to go back, Start also selects.
-- **Play:** X shoots, A jumps. Start joins or pauses; Back pauses in free play.
+- **Play:** X shoots, A jumps. Start joins or opens the PAUSED menu during local play. Back inserts credits in Insert Coins mode.
   Original Xbox local joins are supported. LAN is disabled.
 - **Reset:** LT + RT + Back + Black on the same pad returns to the dashboard.
   The combo and firmware launch sequence follow
