@@ -71,6 +71,10 @@ static const char *own_name(void)
 
 #ifdef SSRIDERS_LAN
 
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+const char *xbox_lan_network_problem(void);
+#endif
+
 static struct
 {
 	lan_device *device;
@@ -99,7 +103,11 @@ static lan_device *device_of(void)
 	{
 		net.device = lan_open(&config, own_name(), 1);
 		if (!net.device)
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+			net.problem = xbox_lan_network_problem();
+#else
 			net.problem = "NO NETWORK";
+#endif
 	}
 	return net.device;
 }
@@ -213,13 +221,29 @@ static void net_member_text(int index, char *text, size_t size)
 		snprintf(text, size, "?");
 		return;
 	}
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+	snprintf(text, size, "%dP %s", members[index].first_slot + 1,
+		members[index].heard ? "READY" : "WAITING");
+#else
 	snprintf(text, size, "%dP %-10s%s%s%s", members[index].first_slot + 1, members[index].name,
 		index == 0 ? " HOST" : "", members[index].own ? " YOU" : "", members[index].heard ? "" : " WAITING");
+#endif
 }
 
 static bool net_can_start(void)
 {
-	return net_hosting() && lan_role_of(net.device) == LAN_IN_ROOM && net_member_count() > 1;
+	if (!net_hosting() || lan_role_of(net.device) != LAN_IN_ROOM)
+		return false;
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+	lan_member members[LAN_DEVICES];
+	const int count = lan_members(net.device, members);
+	for (int i = 0; i < count; ++i)
+	if (!members[i].heard)
+		return false;
+	return count > 1;
+#else
+	return net_member_count() > 1;
+#endif
 }
 
 /* The host's START: its settings that change the play, sent to every device */
@@ -730,7 +754,11 @@ static void main_overlay(console_picture *picture)
 {
 	const char *problem = net_problem();
 
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+	heading(picture, "SYSTEM LINK");
+#else
 	heading(picture, "MULTIPLAYER");
+#endif
 	page_line(picture, ITEM_HOST, console.line == ITEM_HOST, "HOST");
 	page_line(picture, ITEM_JOIN, console.line == ITEM_JOIN, "JOIN");
 	page_line(picture, ITEM_NAME, console.line == ITEM_NAME, "NAME");
@@ -788,7 +816,7 @@ static void room_overlay(console_picture *picture)
 	}
 	if (host)
 	{
-		page_line(picture, 5, console.line == 0, net_can_start() ? "START" : "START: 2 OR MORE");
+		page_line(picture, 5, console.line == 0, net_can_start() ? "START" : members < 2 ? "START: 2 OR MORE" : "WAITING FOR PLAYERS");
 		page_line(picture, 6, console.line == 1, "LEAVE");
 	}
 	else

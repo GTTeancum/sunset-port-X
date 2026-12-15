@@ -84,11 +84,16 @@ enum { VIDEO_WINDOW, VIDEO_FULL_SCREEN, VIDEO_PIXELS, VIDEO_INTEGER_SCALE, VIDEO
 enum { SOUND_DEMO, SOUND_VOLUME, SOUND_OUTPUT, SOUND_TEST, SOUND_BACK, SOUND_ITEMS };
 enum { TEST_MUSIC, TEST_EFFECT, TEST_STOP, TEST_BACK, TEST_ITEMS };
 
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+#define MULTIPLAYER_LABEL "SYSTEM LINK"
+#else
+#define MULTIPLAYER_LABEL "MULTIPLAYER"
+#endif
 #ifdef SSRIDERS_SYSTEM_EXIT
-static const char *const menu_items[MENU_ITEMS] = { "ARCADE", "BOUNTY HUNT", "MULTIPLAYER", "OPTIONS",
+static const char *const menu_items[MENU_ITEMS] = { "ARCADE", "BOUNTY HUNT", MULTIPLAYER_LABEL, "OPTIONS",
 	"KONAMI CODE" };
 #else
-static const char *const menu_items[MENU_ITEMS] = { "ARCADE", "BOUNTY HUNT", "MULTIPLAYER", "OPTIONS",
+static const char *const menu_items[MENU_ITEMS] = { "ARCADE", "BOUNTY HUNT", MULTIPLAYER_LABEL, "OPTIONS",
 	"KONAMI CODE", "EXIT" };
 #endif
 static const char *const wide_names[WIDE_KINDS] = { "OFF", "16:9", "20:9", "16:10", "AUTO" };

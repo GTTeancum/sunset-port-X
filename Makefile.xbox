@@ -4,9 +4,9 @@ XBE_TITLE = Sunset\ Riders
 R = .
 S = $(R)/runtime/src
 A = $(R)/tools/core/runtime/assets
-SRCS = ports/xbox/main.c ports/xbox/tasks_xbox.c $(addprefix $(S)/,machine.c video.c script.c sound.c k053260.c ym2151.c game_data.c inflate.c rom_set.c sound_cpu.c sound_board.c game_program.c assets.c assets_graphics.c assets_sound.c music.c png.c game.c assets_pack.c assets_layout.c) $(A)/apack.c $(wildcard $(R)/src/*.c $(R)/src/*/*.c)
+SRCS = ports/xbox/main.c ports/xbox/tasks_xbox.c ports/xbox/lan_udp_xbox.c $(R)/lan/src/lan.c $(addprefix $(S)/,machine.c video.c script.c sound.c k053260.c ym2151.c game_data.c inflate.c rom_set.c sound_cpu.c sound_board.c game_program.c assets.c assets_graphics.c assets_sound.c music.c png.c game.c assets_pack.c assets_layout.c) $(A)/apack.c $(wildcard $(R)/src/*.c $(R)/src/*/*.c)
 SRCS += $(filter-out $(R)/console/stub_wide.c,$(wildcard $(R)/console/*.c))
-CFLAGS += -std=gnu11 -O2 -fno-strict-aliasing -I$(R)/runtime/include -I$(S) -I$(R)/src -I$(R)/src/sound -I$(A) -I$(R)/console -DSSRIDERS_CONSOLE -DSSRIDERS_HANDHELD -DSSRIDERS_XBOX_FIXED_VIDEO -DSSRIDERS_VERSION=\"1.0.3\"
+CFLAGS += -std=gnu11 -O2 -fno-strict-aliasing -I$(R)/runtime/include -I$(S) -I$(R)/src -I$(R)/src/sound -I$(A) -I$(R)/console -I$(R)/lan/include -I$(R)/lan/src -DSSRIDERS_LAN -DSSRIDERS_CONSOLE -DSSRIDERS_HANDHELD -DSSRIDERS_XBOX_FIXED_VIDEO -DSSRIDERS_VERSION=\"1.0.3\"
 include $(NXDK_DIR)/Makefile
 
 # Use a locally supplied, authorized PNG. Keep the original XBE as input.

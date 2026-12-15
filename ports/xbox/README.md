@@ -30,7 +30,7 @@ during the in-game reset.
 1. Build using the pinned nxdk instructions below. Keep the `tools/core` submodule at the repository revision.
 2. Smoke-test with xemu set to 64 MiB and your own test firmware and EAC ROM set. Boot from a clean game folder once to exercise asset creation. Run a second launch with the cache intact. Check title/menu controls, a Stage 1 fight, pause/resume, and the same-controller reset chord. Never commit or share firmware, ROMs, or generated game data.
 3. On a stock-memory Xbox, verify dashboard behavior, cold/warm load, frame pacing in busy scenes, and audio without dropouts. The xemu speed in the earlier baseline is not a stock-console benchmark.
-4. Four-player couch play needs independent physical-controller verification: join with all four pads, exercise simultaneous controls, then test pause, continue and a stage change. System Link is not implemented for Xbox in this baseline; the upstream desktop LAN path is reference code, not a verified Xbox backend. GPU acceleration, hardware four-player verification, and System Link are continuation work, not features this handoff claims are complete.
+4. Four-player couch play needs independent physical-controller verification: join with all four pads, exercise simultaneous controls, then test pause, continue and a stage change. The System Link implementation below is separate from couch play. Physical Xbox System Link and GPU acceleration are not validated by the original baseline.
 
 **Where to work:** `ports/xbox/main.c` contains Xbox input, presentation, audio delivery and first-run setup; `Makefile.xbox` selects the Xbox build; `console/` and `runtime/` contain the shared game/frontend. Fix shared systems, not individual scenes or characters. Use the hardware and emulator results separately.
 
@@ -41,7 +41,7 @@ Clang and LLD; Clang/LLD 19 was used for this test build). From the repository
 root, set up the dependencies and build:
 
 ```sh
-git submodule update --init tools/core
+git submodule update --init tools/core lan
 # Set this to a separate nxdk checkout, not a directory inside this fork.
 export NXDK_DIR=/absolute/path/to/nxdk
 git -C "$NXDK_DIR" checkout 848bc0e9b4cfbc07905b95acd63d7a08f82f89dc
@@ -63,7 +63,7 @@ firmware or disk image is supplied by this fork.
 
 - **Menus:** D-pad / left stick, A or X to select, B to go back, Start also selects.
 - **Play:** X shoots, A jumps. Start joins or opens the PAUSED menu during local play. Back inserts credits in Insert Coins mode.
-  Original Xbox local joins are supported. LAN is disabled.
+  Original Xbox local joins are supported. See System Link below for linked play.
 - **Reset:** LT + RT + Back + Black on the same pad returns to the dashboard.
   The combo and firmware launch sequence follow
   [Perfect Dark X](https://github.com/GTTeancum/Perfect-Dark-X/blob/46aa1ed530008060a0ee6a0b90d47590b5f400ed/port/src/input.c).
@@ -83,3 +83,18 @@ To run the PCM stream check on a host (no ROM needed):
 cc -O2 -Wall -Wextra -fsanitize=undefined ports/xbox/pcm-bridge-test.c -o /tmp/sunset-pcm-test
 /tmp/sunset-pcm-test
 ```
+
+## System Link
+
+Open **System Link** from the Xbox main menu. Set a console name, then Host
+or Join. The host can start with two to four connected consoles. The lobby
+shows each responding player as READY and an unresponsive player as WAITING.
+No separate ready button is needed.
+Use the same game build on each Xbox and the same local Ethernet network
+with IPv4 addresses (dashboard configuration or DHCP).
+
+System Link runs **standard Arcade co-op**, one rider on each console.
+Bounty Hunt (Boss Rush), Konami Code, and multiple riders on one console
+remain offline-only. Offline Start opens Pause as before. In a linked
+match no one can pause the shared simulation; Back leaves the match.
+The host's gameplay options apply to that match only.

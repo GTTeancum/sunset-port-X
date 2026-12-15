@@ -8,7 +8,7 @@
 
 enum { STACK_SIZE = 512 * 1024 };
 struct host_task { void *sp; void *mem; void (*start)(void); };
-static host_task main_task;
+static host_task main_task, program_task;
 static host_task *current;
 
 __attribute__((naked,noinline)) static void swap_stack(void **old, void *next)
@@ -41,8 +41,12 @@ static void task_entry(void)
 }
 host_task *host_task_create(void (*start)(void))
 {
-    host_task *t = calloc(1, sizeof(*t));
-    if (!t || !(t->mem = malloc(STACK_SIZE))) fail("Task allocation failed");
+    /* Only the game's program uses a task. System Link restarts it after
+       program_stop has abandoned the previous stack back on the main task. */
+    if (current != &main_task)
+        fail("Only the main task may restart the game program");
+    host_task *t = &program_task;
+    if (!t->mem && !(t->mem = malloc(STACK_SIZE))) fail("Task allocation failed");
     memset(t->mem, 0xad, STACK_SIZE);
     t->start = start;
     uint32_t *sp = (uint32_t *)(((uintptr_t)t->mem + STACK_SIZE) & ~(uintptr_t)15) - 8;

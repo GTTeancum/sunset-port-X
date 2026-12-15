@@ -271,23 +271,76 @@ static void pause_game(const uint8_t players[CONSOLE_PLAYERS])
     queue_high = 0;
 }
 
+void xbox_lan_network_start(void);
+
+static uint8_t lan_local_eeprom[SSRIDERS_EEPROM_SIZE];
+static bool lan_eeprom_lent;
+static bool lan_pending_start;
+static uint32_t lan_wait_pixels[SSRIDERS_VIDEO_WIDTH * SSRIDERS_VIDEO_HEIGHT];
+
+static void lan_controls(uint8_t players[CONSOLE_PLAYERS], uint8_t starts, uint8_t backs)
+{
+    const bool start = lan_pending_start || (starts & 1u) != 0;
+    bool held_audio = false;
+    lan_pending_start = false;
+    if (backs & 1u) {
+        console_lan_quit();
+        return;
+    }
+    while (!console_lan_frame(players[0], start)) {
+        if (!held_audio && audio && pcm_running) {
+            XAudioPause();
+            held_audio = true;
+        }
+        memcpy(lan_wait_pixels, frame.pixels, sizeof(lan_wait_pixels));
+        console_picture shown = picture_for(lan_wait_pixels);
+        console_overlay(&shown);
+        present(lan_wait_pixels);
+        pace(ticks());
+        read_pads(players, &starts, &backs);
+        lan_pending_start |= (starts & 1u) != 0;
+        if (backs & 1u) {
+            console_lan_quit();
+            break;
+        }
+    }
+    if (held_audio)
+        pcm_resume();
+}
+
 static void end_frame(void)
 {
     uint8_t players[CONSOLE_PLAYERS], starts, backs;
     read_pads(players, &starts, &backs);
     bool pause = false;
-    for (int i = 0; i < CONSOLE_PLAYERS; ++i) {
-        unsigned mask = 1u << i;
-        if ((starts & mask) && console_start_pauses(i)) {
-            starts &= ~mask;
-            pause = 1;
+    if (console_lan_playing()) {
+        lan_controls(players, starts, backs);
+    } else {
+        for (int i = 0; i < CONSOLE_PLAYERS; ++i) {
+            unsigned mask = 1u << i;
+            if ((starts & mask) && console_start_pauses(i)) {
+                starts &= ~mask;
+                pause = 1;
+            }
+            if (backs & mask) console_coin(i);
         }
-        if (backs & mask) console_coin(i);
+        console_controls(players, starts);
     }
-    console_controls(players, starts);
     console_wide_frame();
     uint64_t a = ticks();
     game_end_frame();
+    if (lan_eeprom_lent && !console_lan_playing()) {
+        memcpy(ssriders_board.eeprom.data, lan_local_eeprom, sizeof(lan_local_eeprom));
+        lan_eeprom_lent = false;
+        lan_pending_start = false;
+    }
+    if (console_lan_reset_wanted()) {
+        /* Persist only the settings from before the host's settings are applied. */
+        if (console_settings.changed)
+            console_settings_save();
+        program_stop();
+        return;
+    }
     if (audio) {
         size_t n = 0;
         const int16_t *out = ssriders_sound_mix(&n);
@@ -325,7 +378,8 @@ static void end_frame(void)
             uint32_t *fb = (uint32_t *)XVideoGetFB();
             for (int i = 464 * 640; i < 480 * 640; ++i) fb[i] = 0;
         }
-        console_settings_save();
+        if (!console_lan_playing())
+            console_settings_save();
     }
     if (console_quit_requested()) {
         program_stop();
@@ -385,6 +439,7 @@ int main(void)
     } else {
         SDL_SetMainReady();
         SDL_Init(SDL_INIT_GAMECONTROLLER);
+        xbox_lan_network_start();
         audio = pcm_startup();
         freq = SDL_GetPerformanceFrequency();
         uint64_t period = freq * SSRIDERS_FRAME_CYCLES;
@@ -403,6 +458,26 @@ int main(void)
         program_vblank_start = video_start;
         program_frame_done = end_frame;
         program_run();
+        while (console_lan_reset_wanted()) {
+            memcpy(lan_local_eeprom, ssriders_board.eeprom.data, sizeof(lan_local_eeprom));
+            lan_eeprom_lent = true;
+            lan_pending_start = false;
+            if ((problem = game_reset(false, true)) != NULL) {
+                debugPrint("System Link reset failed: %s\n", problem);
+                break;
+            }
+            ssriders_video_reset();
+            console_lan_begin();
+            if (audio)
+                audio = pcm_reset();
+            bridge = (struct pcm_bridge){0};
+            deadline = carry = 0;
+            prev_frame = interval_start = ticks();
+            frames = render_ticks = draw_ticks = audio_ticks = work_ticks = 0;
+            queue_low = UINT32_MAX;
+            queue_high = 0;
+            program_run();
+        }
         if (console_quit_requested()) {
             return_to_dashboard();
         }
