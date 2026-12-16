@@ -672,11 +672,16 @@ void console_overlay(console_picture *picture)
 	case PAGE_GAME:
 		konami_overlay(picture);
 		bounty_overlay(picture);
-		if (console_wide_hidden_left())
-			draw_fill(picture, -picture->left, 0, console_wide_hidden_left(), SSRIDERS_VIDEO_HEIGHT, 0x000000u);
-		if (console_wide_hidden_right())
-			draw_fill(picture, SSRIDERS_VIDEO_WIDTH + picture->right - console_wide_hidden_right(), 0,
-				console_wide_hidden_right(), SSRIDERS_VIDEO_HEIGHT, 0x000000u);
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+		if (picture->left || picture->right)
+#endif
+		{
+			if (console_wide_hidden_left())
+				draw_fill(picture, -picture->left, 0, console_wide_hidden_left(), SSRIDERS_VIDEO_HEIGHT, 0x000000u);
+			if (console_wide_hidden_right())
+				draw_fill(picture, SSRIDERS_VIDEO_WIDTH + picture->right - console_wide_hidden_right(), 0,
+					console_wide_hidden_right(), SSRIDERS_VIDEO_HEIGHT, 0x000000u);
+		}
 		riders_change_overlay(picture);
 		break;
 	default:

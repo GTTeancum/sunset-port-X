@@ -9,8 +9,8 @@ not endorsed or maintained by the upstream author.
 
 | Branch | What it contains |
 | --- | --- |
-| [`xbox-port`](https://github.com/GTTeancum/sunset-port-X/tree/xbox-port) | Xbox baseline: Start-button pause menu, System Link and four-player rendering/audio improvements. |
-| [`xbox-boss-rush-checkpoints`](https://github.com/GTTeancum/sunset-port-X/tree/xbox-boss-rush-checkpoints) | Separate Xbox first-run Boss Rush work. A build with the complete checkpoint bank skips the hidden stage traversal even on the first run. The bank is generated privately from an original EAC ROM set and is not in the repository. |
+| [`xbox-port`](https://github.com/GTTeancum/sunset-port-X/tree/xbox-port) | Current Xbox source for Debug and Release Candidate: pause, System Link, dual video modes, performance changes, and first-run Boss Rush support. |
+| [`xbox-boss-rush-checkpoints`](https://github.com/GTTeancum/sunset-port-X/tree/xbox-boss-rush-checkpoints) | Earlier standalone Xbox Boss Rush checkpoint branch. Use the current Xbox branch for the integrated build. |
 | [`boss-rush-portable`](https://github.com/GTTeancum/sunset-port-X/tree/boss-rush-portable) | Separate platform-agnostic change proposed in [upstream PR #7](https://github.com/cheviman/sunset-port/pull/7). It is not the Xbox build. |
 
 Start from `xbox-port` for the Xbox instructions below. This fork's default
@@ -23,7 +23,8 @@ To build it with an icon, install Python 3 and Pillow 11.2+ and use a local PNG
 that you have permission to use (art is not bundled in this repository):
 
 ```sh
-make -f Makefile.xbox dashboard-xbe XBOX_DASHBOARD_ICON=/path/to/local-icon.png
+make -f Makefile.xbox dashboard-xbe XBOX_DASHBOARD_ICON=/path/to/local-icon.png \
+  XBOX_BOSS_CHECKPOINT_DIR=/path/to/checkpoints
 ```
 
 This writes `build/xbox-dashboard/default.xbe` from the clean executable in
@@ -47,11 +48,19 @@ export NXDK_DIR=/absolute/path/to/nxdk
 git -C "$NXDK_DIR" checkout 848bc0e9b4cfbc07905b95acd63d7a08f82f89dc
 git -C "$NXDK_DIR" submodule update --init --recursive
 export PATH="$NXDK_DIR/bin:$PATH"
-make -f Makefile.xbox -j4
+make -f Makefile.xbox -j4 XBOX_BOSS_CHECKPOINT_DIR=/path/to/checkpoints
 ```
 
-No ROM is needed to compile. Use a separate checkout for host builds if
-switching toolchains, to keep local build outputs separate.
+Use a fresh checkout or clean the Xbox objects before switching build settings.
+
+- **Debug** (optimized, with performance HUD): the default, or use
+  `XBOX_RELEASE_CANDIDATE=0`.
+- **Release Candidate** (optimized, without diagnostics): add
+  `XBOX_RELEASE_CANDIDATE=1` to the same command. Pass the flag to
+  `dashboard-xbe` too when packaging the icon.
+
+For a compile-only build without captured checkpoints, use `XBOX_BOSS_LOCAL_ONLY=1`
+instead of a checkpoint directory. Use a separate checkout for non-Xbox builds.
 
 ## Install and play
 
@@ -67,8 +76,13 @@ firmware or disk image is supplied by this fork.
 - **Reset:** LT + RT + Back + Black on the same pad returns to the dashboard.
   The combo and firmware launch sequence follow
   [Perfect Dark X](https://github.com/GTTeancum/Perfect-Dark-X/blob/46aa1ed530008060a0ee6a0b90d47590b5f400ed/port/src/input.c).
-- **Video:** Fixed 4:3, 480-line output. Back + Y toggles the diagnostics overlay.
-  Q shows the recent range of queued stereo frames; R counts buffer recoveries.
+- **Video:** On NTSC, disable 480p in the Xbox dashboard for 480i / 4:3,
+  or enable 480p with an HDTV adapter for 480p output. Restart the game after
+  changing it. In 480p, live offline Arcade and Boss Rush can use widescreen;
+  the opening, attract demos, menus, and wanted posters stay 4:3 with side bars.
+  System Link keeps the 4:3 playfield. **Options → Video** shows the output mode.
+- **Debug only:** Back + Y toggles the performance HUD. Q shows the recent range
+  of queued stereo frames; R counts buffer recoveries.
 
 ## Current validation
 
@@ -76,10 +90,10 @@ Four xemu instances ran synchronized Stage 1 combat over System Link. The
 [lobby and combat screenshots](../../README.md#xbox-port-screenshots) are from
 that run. That check did not reach the first boss or Stage 2 over System Link.
 
-The combined Xbox test build was also checked in xemu at 64 MiB: Boss Rush
-opened Simon's arena from a fresh install using an embedded checkpoint, with no
-learned checkpoint on disk. The exact combined source is not on the published
-`xbox-port` branch. Emulator timing is not a physical Xbox performance result.
+Debug and Release Candidate were both checked in xemu for 4:3 scenes, live
+480p widescreen, and pause/resume. The Release Candidate also entered Simon's
+arena from a clean cache using the embedded bank. Original-console timing,
+audio, and System Link for those exact builds were not requalified.
 
 To run the PCM stream check on a host (no ROM needed):
 
@@ -102,3 +116,37 @@ Bounty Hunt (Boss Rush), Konami Code, and multiple riders on one console
 remain offline-only. Offline Start opens **PAUSED**. In a linked
 match no one can pause the shared simulation; Back leaves the match.
 The host's gameplay options apply to that match only.
+
+## Boss Rush quick start
+
+The Xbox release XBE includes compressed, verified checkpoints for all eight
+bosses, every distinct rider lineup, and each of the eight difficulties in
+the supported four-player EAC set (960 exact matches). The wanted poster and
+boss intro still play; even on a fresh install the game skips the hidden
+stage traversal. It loads just the matching checkpoint and keeps the current
+run’s scores, lives, credits, controls, leaderboard, and audio settings.
+
+The first-loop EAC bank is built from a privately supplied original ROM set.
+No ROM, extracted assets, or captured arena data are tracked in this branch.
+From a Linux build checkout with `tools/core` initialized, generate and
+verify the bank in a new empty directory, then pass that directory to nxdk:
+
+```sh
+bash ports/xbox/boss_checkpoint_tools/generate.sh /path/to/ssriders.zip /path/to/checkpoints
+make -f Makefile.xbox XBOX_BOSS_CHECKPOINT_DIR=/path/to/checkpoints -j4
+```
+
+Use the same variable when making `dashboard-xbe`. A release build fails
+instead of accepting a partial bank. For development only,
+`XBOX_BOSS_ALLOW_PARTIAL=1` permits an incomplete bank, or
+`XBOX_BOSS_LOCAL_ONLY=1` builds the old learning-only behavior with no
+private capture files. The separate no-ROM loader regression is
+`sh tests/xbox/boss_checkpoint/run.sh .`.
+
+A missing or incompatible key falls back to the local cache, and then to
+the normal stage traversal if that cache is absent or invalid. An otherwise
+uncovered Richard Rose approach may require taking control at the Gatling
+gate. A completed native boss entry can then be learned locally. Delete an
+invalid `E:\ssr-br*.dat` cache to relearn that entry; add
+`E:\ssriders-boss-warp-off.flag` before launch to disable both quick-load
+and learning. These checkpoints are not interchangeable game saves.

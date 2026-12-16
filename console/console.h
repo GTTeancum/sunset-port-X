@@ -260,6 +260,10 @@ int console_wide_hidden_right(void);
 
 /* The port calls it before each frame: WIDE's sides onto the video */
 void console_wide_frame(void);
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+/* Xbox 480p displays the live stage wide, not authored or attract screens. */
+bool console_wide_gameplay_output(void);
+#endif
 
 /* ---- checks ---- */
 

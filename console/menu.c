@@ -72,7 +72,11 @@ enum { OPTIONS_CONTROLS, OPTIONS_DIFFICULTY, OPTIONS_LIVES, OPTIONS_CONTINUES, O
 enum { CONTROLS_PLAYER_LINE, CONTROLS_FIRST, CONTROLS_AUTO = CONTROLS_FIRST + CONTROLS, CONTROLS_DEFAULTS,
 	CONTROLS_BACK, CONTROLS_ITEMS };
 #if defined(SSRIDERS_XBOX_FIXED_VIDEO)
-enum { VIDEO_FPS, VIDEO_SCREEN, VIDEO_BACK, VIDEO_ITEMS, VIDEO_WINDOW = 100,
+enum { VIDEO_MODE,
+#ifndef SSRIDERS_XBOX_RELEASE_CANDIDATE
+	VIDEO_FPS,
+#endif
+	VIDEO_SCREEN, VIDEO_BACK, VIDEO_ITEMS, VIDEO_WINDOW = 100,
 	VIDEO_FULL_SCREEN, VIDEO_PIXELS, VIDEO_INTEGER_SCALE, VIDEO_WIDE, VIDEO_VSYNC };
 #elif defined(SSRIDERS_HANDHELD)
 enum { VIDEO_PIXELS, VIDEO_INTEGER_SCALE, VIDEO_FPS, VIDEO_SCREEN, VIDEO_BACK, VIDEO_ITEMS, VIDEO_WINDOW = 100,
@@ -86,6 +90,9 @@ enum { TEST_MUSIC, TEST_EFFECT, TEST_STOP, TEST_BACK, TEST_ITEMS };
 
 #ifdef SSRIDERS_XBOX_FIXED_VIDEO
 #define MULTIPLAYER_LABEL "SYSTEM LINK"
+#ifdef NXDK
+const char *xbox_video_label(void);
+#endif
 #else
 #define MULTIPLAYER_LABEL "MULTIPLAYER"
 #endif
@@ -344,9 +351,11 @@ static void video_page(int by, bool picked)
 	case VIDEO_VSYNC:
 		settings->vsync = !settings->vsync;
 		break;
+#ifndef SSRIDERS_XBOX_RELEASE_CANDIDATE
 	case VIDEO_FPS:
 		settings->fps = !settings->fps;
 		break;
+#endif
 	default:
 		settings->flipped_screen = !settings->flipped_screen;
 		break;
@@ -740,6 +749,13 @@ static void video_overlay(console_picture *picture)
 	char text[16];
 
 	draw_text_centred(picture, 24, 2, INK_HEADING, "VIDEO");
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+#ifdef NXDK
+	draw_small_letters_centred(picture, 51, INK_WHITE, xbox_video_label());
+#else
+	draw_small_letters_centred(picture, 51, INK_WHITE, settings->wide == WIDE_OFF ? "480I 4:3" : "480P 16:9");
+#endif
+#endif
 #ifndef SSRIDERS_HANDHELD
 	snprintf(text, sizeof(text), "X%d", settings->window_scale);
 	value_line(picture, top, VIDEO_WINDOW, VIDEO_WINDOW, "WINDOW", text);
@@ -758,7 +774,9 @@ static void video_overlay(console_picture *picture)
 	value_line(picture, top, VIDEO_WIDE, VIDEO_WIDE, "WIDE", text);
 	value_line(picture, top, VIDEO_VSYNC, VIDEO_VSYNC, "VSYNC", on_off(settings->vsync));
 #endif
+#ifndef SSRIDERS_XBOX_RELEASE_CANDIDATE
 	value_line(picture, top, VIDEO_FPS, VIDEO_FPS, "FPS", on_off(settings->fps));
+#endif
 	value_line(picture, top, VIDEO_SCREEN, VIDEO_SCREEN, "SCREEN",
 		settings->flipped_screen ? "UPSIDE DOWN" : "NORMAL");
 	line_text(picture, top, VIDEO_BACK + 1, VIDEO_BACK, "BACK");

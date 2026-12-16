@@ -104,6 +104,12 @@ static uint64_t now(void)
 
 static uint64_t g_deadline[2] = { NO_TIME, NO_TIME };    /* its timers, in Z80 cycles */
 static uint64_t g_busy_until;
+#if defined(SSRIDERS_XBOX_FIXED_VIDEO) && !defined(SSRIDERS_XBOX_REFERENCE_SOUND)
+uint64_t sound_timer_b_unlatched_deadline(void)
+{
+	return (ssriders_sound.fm.status & 2u) ? NO_TIME : g_deadline[1];
+}
+#endif
 
 static void fm_catch_up(uint64_t cycle)
 {

@@ -250,16 +250,31 @@ static void tile_chip_write(int offset, uint8_t data)
 static void load_chips(void)
 {
 	/* (the writes in the RAM's order; a stretch nothing wrote to is passed at once) */
-	_Static_assert(SSRIDERS_TILE_RAM_SIZE % 64 == 0, "the tile RAM compared in stretches of 64 bytes");
-	for (int stretch = 0; stretch < SSRIDERS_TILE_RAM_SIZE; stretch += 64)
+	_Static_assert(SSRIDERS_TILE_RAM_SIZE % 64 == 0, "chip RAM blocks");
 #ifdef XBOX_RENDER_PREP
-		if (__builtin_memcmp(&g_tile_ram[stretch], &ssriders_board.tile_ram[stretch], 64) != 0)
+	/* Compare bytes exactly, then process reported writes in ascending order. */
+	for (int base = 0; base < SSRIDERS_TILE_RAM_SIZE; base += 8)
+	{
+		unsigned same;
+		__asm__ volatile("movq %1, %%mm0; pcmpeqb %2, %%mm0; pmovmskb %%mm0, %0"
+			: "=r"(same) : "m"(*(const uint64_t *)&g_tile_ram[base]),
+			  "m"(*(const uint64_t *)&ssriders_board.tile_ram[base]) : "mm0");
+		unsigned changed = same ^ 255u;
+		while (changed)
+		{
+			const int offset = base + __builtin_ctz(changed);
+			tile_chip_write(offset, ssriders_board.tile_ram[offset]);
+			changed &= changed - 1;
+		}
+	}
+	__asm__ volatile("emms");
 #else
+	for (int stretch = 0; stretch < SSRIDERS_TILE_RAM_SIZE; stretch += 64)
 		if (memcmp(&g_tile_ram[stretch], &ssriders_board.tile_ram[stretch], 64) != 0)
-#endif
 			for (int offset = stretch; offset < stretch + 64; offset++)
 				if (g_tile_ram[offset] != ssriders_board.tile_ram[offset])
 					tile_chip_write(offset, ssriders_board.tile_ram[offset]);
+#endif
 }
 
 void ssriders_video_reset(void)
@@ -1223,7 +1238,15 @@ static void draw(ssriders_frame *frame)
 
 		line_colours(colours, &g_bitmap[AT(g_visible.left, CLIP_TOP + y)], width);
 		if (wide)
+		{
+#ifdef XBOX_RENDER_PREP
+			/* Keep the raw 288 board columns without an nxdk byte-copy loop. */
+			for (int x = 0; x < SSRIDERS_VIDEO_WIDTH; x += 4)
+				_mm_storeu_ps((float *)(board + x), _mm_loadu_ps((const float *)(colours + g_left + x)));
+#else
 			memcpy(board, colours + g_left, SSRIDERS_VIDEO_WIDTH * sizeof(uint32_t));
+#endif
+		}
 	}
 }
 
@@ -1264,6 +1287,14 @@ const uint32_t *ssriders_video_wide_frame(int *width)
 	*width = g_wide_width;
 	return g_wide;
 }
+
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+uint32_t *ssriders_video_wide_frame_for_present(int *width)
+{
+	*width = g_wide_width;
+	return g_wide;
+}
+#endif
 
 int ssriders_video_wide_left(void)
 {

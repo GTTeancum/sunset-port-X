@@ -10,6 +10,9 @@
  *    tools/decompile_sound.py, with the names of sound_symbols.txt.
  */
 #include "sound.h"
+#if defined(SSRIDERS_XBOX_FIXED_VIDEO) && !defined(SSRIDERS_XBOX_REFERENCE_SOUND)
+void xbox_z80_align_timer_b_poll(void);
+#endif
 
 /* The reset: answers 0 on both ports to the 68000, keeps the board's first command, keeps the self
    test's failures in A' (83: bits 0 and 1 set), adds up the program's 60 KB (a sum of EA4E clears bit 1)
@@ -854,6 +857,9 @@ void sound_main_loop(void)
 	z80_block(30);
 	fm_data_port = 0xF801u;
 	z80_write8(FM_F800, 0x14u);
+#if defined(SSRIDERS_XBOX_FIXED_VIDEO) && !defined(SSRIDERS_XBOX_REFERENCE_SOUND)
+	xbox_z80_align_timer_b_poll();
+#endif
 	do
 	{
 		z80_block(22);

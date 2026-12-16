@@ -607,6 +607,14 @@ static void widen_boxes(int left, int right)
 	g_boxes_right = right;
 }
 
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+bool console_wide_gameplay_output(void)
+{
+	return console.page == PAGE_GAME && game_mode == GAME_MODE_PLAY && game_scene == SCENE_STAGE
+		&& !bounty_covering() && !konami_covering();
+}
+#endif
+
 /* The sides onto the video and the game */
 static void apply_sides(void)
 {
@@ -617,6 +625,16 @@ static void apply_sides(void)
 	screen_more_left = least(g_left, WIDE_MOST_LEFT);
 	screen_more_right = g_right;
 	widen_boxes(screen_more_left, g_right);
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+	/* Compose authored screens in the original 288 columns without
+	   changing any live-stage map, window box, or checkpoint. */
+	if (!console_wide_gameplay_output())
+	{
+		ssriders_video_set_wide(0, 0);
+		ssriders_video_set_fixed_band(0, 0);
+		return;
+	}
+#endif
 	ssriders_video_set_wide(left, right);
 	/* the scores and the texts in the picture's middle: the whole fixed layer moved there */
 	ssriders_video_set_fixed_band((right - left) / 2, SSRIDERS_VIDEO_HEIGHT);
@@ -675,9 +693,15 @@ void console_wide_frame(void)
 	g_menus = g_presentation = false;
 	if (presentation)
 	{
-		/* (all of WIDE's columns, the layers' own: no map's ring to fill, the game's edges and boxes the board's) */
 		wide_off();
+#ifndef SSRIDERS_XBOX_FIXED_VIDEO
+		/* (all of WIDE's columns, the layers' own: no map's ring to fill, the game's edges and boxes the board's) */
 		ssriders_video_set_wide(k_sides[console_wide_in_effect()], k_sides[console_wide_in_effect()]);
+#else
+		/* The logo and attract cinematics have objects clipped to the
+		   original 288 columns. Let Xbox 480p pillarbox that full
+		   picture rather than exposing the layers past its edges. */
+#endif
 		return;
 	}
 	if (!menus)
@@ -730,6 +754,8 @@ void console_wide_menus(void)
 int console_wide_presentation(void)
 {
 	g_presentation = true;
+	/* Keep the presentation's animation timing and sound the same. The
+	   Xbox frame compositor decides what source rectangle is visible. */
 	return k_sides[console_wide_in_effect()];
 }
 

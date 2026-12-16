@@ -61,5 +61,8 @@ uint8_t sound_bus_read(uint16_t address);
 void sound_bus_write(uint16_t address, uint8_t data);
 /* The YM2151's timers due by Z80 cycle 'cycle', in the order they run out, and the K053260's timer steps */
 void sound_timers_due(uint64_t cycle);
+#if defined(SSRIDERS_XBOX_FIXED_VIDEO) && !defined(SSRIDERS_XBOX_REFERENCE_SOUND)
+uint64_t sound_timer_b_unlatched_deadline(void);
+#endif
 
 #endif

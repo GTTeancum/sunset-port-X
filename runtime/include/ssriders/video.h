@@ -64,6 +64,11 @@ void ssriders_video_set_wide(int left, int right);
 void ssriders_video_set_fixed_band(int dx, int rows);
 
 const uint32_t *ssriders_video_wide_frame(int *width);
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+/* May be overlaid once the board picture is complete. The next vblank
+   rewrites the whole active area; keep the raw source for repeated draws. */
+uint32_t *ssriders_video_wide_frame_for_present(int *width);
+#endif
 int ssriders_video_wide_left(void);    /* (the columns of that frame left of the board's column 0) */
 
 #ifdef __cplusplus

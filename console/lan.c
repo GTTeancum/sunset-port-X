@@ -255,7 +255,12 @@ static void net_start(void)
 	settings[SET_LIVES] = (uint8_t)console_settings.lives;
 	settings[SET_CONTINUES] = (uint8_t)console_settings.continues;
 	settings[SET_COINS] = (uint8_t)console_settings.coins;
+#ifdef SSRIDERS_XBOX_FIXED_VIDEO
+	/* Same 288-column board on both Xbox video modes; 480p pillarboxes it. */
+	settings[SET_WIDE] = WIDE_OFF;
+#else
 	settings[SET_WIDE] = (uint8_t)console_wide_in_effect();    /* (AUTO as the host's screen has it) */
+#endif
 	settings[SET_DEMO_SOUND] = console_settings.demo_sound ? 1u : 0u;
 	settings[SET_SCREEN] = console_settings.flipped_screen ? 1u : 0u;
 	settings[SET_STEREO] = console_settings.stereo ? 1u : 0u;

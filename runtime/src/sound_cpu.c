@@ -162,6 +162,24 @@ void z80_block(int cycles)
 	z80.clock += (uint64_t)cycles;
 }
 
+#if defined(SSRIDERS_XBOX_FIXED_VIDEO) && !defined(SSRIDERS_XBOX_REFERENCE_SOUND)
+/* In the read-only 22-cycle poll IRQ is disabled. If the NMI line is
+   already high, no empty poll can execute a handler or change the bus.
+   Keep the first successful poll's phase. The next z80_block dispatches
+   all due chip events using their original timestamps. */
+void xbox_z80_align_timer_b_poll(void)
+{
+	if (z80.interrupts || !z80.nmi_line || z80.nmi_pending)
+		return;
+	const uint64_t deadline = sound_timer_b_unlatched_deadline();
+	if (deadline <= z80.clock)
+		return;
+	const uint64_t delta = deadline - z80.clock;
+	if (delta <= UINT32_MAX - 21u)
+		z80.clock += ((uint32_t)delta + 21u) / 22u * UINT64_C(22);
+}
+#endif
+
 void z80_cycles(int cycles)
 {
 	z80.clock += (uint64_t)cycles;

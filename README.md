@@ -20,12 +20,12 @@ Captured from the original Xbox executable running in **xemu**. These are not PC
 
 - **Local play:** up to four riders on one console. During local gameplay, **Start** opens **PAUSED** with Continue, Restart, and Quit Game.
 - **System Link:** standard Arcade co-op for two to four consoles, one rider per console, on the same local network. Boss Rush and Konami Code are offline only.
-- **Performance:** rendering and audio optimizations for four-player battles. Improvements were measured in xemu, not on original hardware.
+- **Video:** 480i / 4:3, or 480p with widescreen during supported live play. Cutscenes, menus, and System Link stay 4:3.
+- **Performance:** rendering and audio optimizations. Build timings in the Xbox guide are emulator checks, not original-hardware benchmarks.
 
-The [`xbox-port` branch](https://github.com/GTTeancum/sunset-port-X/tree/xbox-port) is the Xbox source baseline. The
-[first-run Boss Rush shortcut](https://github.com/GTTeancum/sunset-port-X/tree/xbox-boss-rush-checkpoints) is on its own Xbox branch,
-not in the published `xbox-port` baseline. See the [Xbox build and branch guide](ports/xbox/README.md#source-branches)
-for details.
+The [`xbox-port` branch](https://github.com/GTTeancum/sunset-port-X/tree/xbox-port) is the Xbox source baseline
+for both the Debug build and the clean Release Candidate. Builds made with a privately generated checkpoint
+bank include first-run Boss Rush shortcuts. See the [Xbox build and setup guide](ports/xbox/README.md).
 
 ## Game data and credits
 

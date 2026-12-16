@@ -1,12 +1,12 @@
 /* Xbox-only K052109 fast path, included by video.c. The board and its flip /
  * scroll latches are still authoritative. Keep each tile's pens until the
  * chip invalidates that tile, not a cache of final screen colours. The extra
- * 288 columns let one 8-pixel loop cross the wrap without a special edge. */
+ * columns let the vector loop cross the tile-map wrap. */
 #ifndef SSRIDERS_XBOX_TILE_PLANES_H
 #define SSRIDERS_XBOX_TILE_PLANES_H
 
 #include <xmmintrin.h>
-#define XBOX_PLANE_WIDTH (MAP_WIDTH + SSRIDERS_VIDEO_WIDTH)
+#define XBOX_PLANE_WIDTH (MAP_WIDTH + SSRIDERS_VIDEO_MAX_WIDTH)
 static uint16_t g_plane[3][MAP_HEIGHT][XBOX_PLANE_WIDTH] __attribute__((aligned(64)));
 static uint8_t g_plane_rank[3];
 _Static_assert(SSRIDERS_VIDEO_WIDTH % 8 == 0 && XBOX_PLANE_WIDTH % 8 == 0, "8 pixel strips");
@@ -43,8 +43,7 @@ static void xbox_plane_update(int map, uint8_t rank)
 				uint16_t pen = (uint16_t)((pens >> (p * 4)) & 15);
 				dst[p] = pen ? (uint16_t)(base + pen) : 0;
 			}
-			if (x < SSRIDERS_VIDEO_WIDTH)
-				__builtin_memcpy(dst + MAP_WIDTH, dst, 16);
+			_mm_storeu_ps((float *)(dst + MAP_WIDTH), _mm_loadu_ps((const float *)dst));
 		}
 	}
 }
@@ -56,7 +55,8 @@ static void xbox_plane_update(int map, uint8_t rank)
  * by the original routines, after this pass. */
 static bool xbox_composite_layers(const int order[3], int background)
 {
-	if (g_left || g_right || g_layers[0].flipped || g_layers[1].cols != 1 || g_layers[2].cols != 1)
+	if (g_layers[0].flipped || g_layers[1].flipped || g_layers[2].flipped
+		|| g_layers[0].cols != 1 || g_layers[1].cols != 1 || g_layers[2].cols != 1)
 	{
 		/* The reference renderer consumes dirty marks while we are away. */
 		g_plane_rank[0] = g_plane_rank[1] = g_plane_rank[2] = 0;
@@ -67,6 +67,9 @@ static bool xbox_composite_layers(const int order[3], int background)
 
 	const __m64 clear = _mm_set1_pi16((short)background);
 	const __m64 pens = _mm_set1_pi16(COLOURS - 1);
+	const int width = g_visible.right - g_visible.left + 1;
+	const uintptr_t vector_width = (unsigned)width & ~7u;
+	uint16_t fixed[SSRIDERS_VIDEO_MAX_WIDTH] __attribute__((aligned(16)));
 	for (int y = CLIP_TOP; y <= CLIP_BOTTOM; y++)
 	{
 		const uint16_t *src[3];
@@ -74,11 +77,24 @@ static bool xbox_composite_layers(const int order[3], int background)
 		{
 			const layer *l = &g_layers[m];
 			const int py = (y + l->colscroll[0]) & (MAP_HEIGHT - 1);
-			const int px = (CLIP_LEFT - l->dx + l->rowscroll[l->rows == 1 ? 0 : py]) & (MAP_WIDTH - 1);
+			const int origin = m == 0 ? CLIP_LEFT : g_visible.left;
+			const int px = (origin - l->dx + l->rowscroll[l->rows == 1 ? 0 : py]) & (MAP_WIDTH - 1);
 			src[m] = &g_plane[m][py][px];
 		}
-		uint16_t *line = &g_bitmap[AT(CLIP_LEFT, y)];
-		uint8_t *pri = &g_priority[AT(CLIP_LEFT, y)];
+		if (g_left || g_right)
+		{
+			/* The fixed layer's moving upper band still has 288 columns. */
+			const int margin = g_left + (y < CLIP_TOP + g_band_rows ? g_band_dx : 0);
+			for (int x = 0; x < margin; ++x)
+				fixed[x] = 0;
+			for (int x = 0; x < SSRIDERS_VIDEO_WIDTH; x += 8)
+				_mm_storeu_ps((float *)(fixed + margin + x), _mm_loadu_ps((const float *)(src[0] + x)));
+			for (int x = margin + SSRIDERS_VIDEO_WIDTH; x < width; ++x)
+				fixed[x] = 0;
+			src[0] = fixed;
+		}
+		uint16_t *line = &g_bitmap[AT(g_visible.left, y)];
+		uint8_t *pri = &g_priority[AT(g_visible.left, y)];
 		/* nxdk clang spills every unaligned __m64 load/store through the
 		 * stack. MOVQ and PMAXSW support unaligned addresses directly. */
 		uintptr_t x = 0;
@@ -108,8 +124,17 @@ static bool xbox_composite_layers(const int order[3], int background)
 			: [x] "+&r" (x)
 			: [m0] "r" (src[0]), [m1] "r" (src[1]), [m2] "r" (src[2]),
 			  [line] "r" (line), [pri] "r" (pri), [clear] "y" (clear),
-			  [pens] "y" (pens), [width] "i" (SSRIDERS_VIDEO_WIDTH)
+			  [pens] "y" (pens), [width] "m" (vector_width)
 			: "memory", "cc", "mm0", "mm1", "mm2", "mm3");
+		for (; x < (unsigned)width; ++x)
+		{
+			uint16_t top = (uint16_t)background;
+			for (int m = 0; m < 3; ++m)
+				if (src[m][x] > top)
+					top = src[m][x];
+			line[x] = top & (COLOURS - 1);
+			pri[x] = (uint8_t)(top >> 11);
+		}
 	}
 	_mm_empty();
 	return true;
