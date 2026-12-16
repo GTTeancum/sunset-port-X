@@ -5,9 +5,16 @@ Sebastian Toyos / ChevimanPorts](https://github.com/cheviman/sunset-port).
 The upstream source, credits and licenses are retained. This Xbox work is
 not endorsed or maintained by the upstream author.
 
-## Developer handoff
+## Source branches
 
-Start from this repository’s `xbox-port` branch. The default `main` branch is the upstream base; it does not build the original Xbox executable. The Xbox code baseline is [`7f05974`](https://github.com/GTTeancum/sunset-port-X/commit/7f059745cadd38547df7fac1732b67cf980114e4). Keep Xbox changes in this fork.
+| Branch | What it contains |
+| --- | --- |
+| [`xbox-port`](https://github.com/GTTeancum/sunset-port-X/tree/xbox-port) | Xbox baseline: Start-button pause menu, System Link and four-player rendering/audio improvements. |
+| [`xbox-boss-rush-checkpoints`](https://github.com/GTTeancum/sunset-port-X/tree/xbox-boss-rush-checkpoints) | Separate Xbox first-run Boss Rush work. A build with the complete checkpoint bank skips the hidden stage traversal even on the first run. The bank is generated privately from an original EAC ROM set and is not in the repository. |
+| [`boss-rush-portable`](https://github.com/GTTeancum/sunset-port-X/tree/boss-rush-portable) | Separate platform-agnostic change proposed in [upstream PR #7](https://github.com/cheviman/sunset-port/pull/7). It is not the Xbox build. |
+
+Start from `xbox-port` for the Xbox instructions below. This fork's default
+`main` branch is the upstream base and does not build the original Xbox executable.
 
 ### Dashboard icon and title
 
@@ -25,22 +32,15 @@ or executable sections. Verify it on hardware: highlight before launch, launch,
 exit and re-highlight. The earlier dashboard crash happened on highlight, not
 during the in-game reset.
 
-### Baseline and next tests
-
-1. Build using the pinned nxdk instructions below. Keep the `tools/core` submodule at the repository revision.
-2. Smoke-test with xemu set to 64 MiB and your own test firmware and EAC ROM set. Boot from a clean game folder once to exercise asset creation. Run a second launch with the cache intact. Check title/menu controls, a Stage 1 fight, pause/resume, and the same-controller reset chord. Never commit or share firmware, ROMs, or generated game data.
-3. On a stock-memory Xbox, verify dashboard behavior, cold/warm load, frame pacing in busy scenes, and audio without dropouts. The xemu speed in the earlier baseline is not a stock-console benchmark.
-4. Four-player couch play needs independent physical-controller verification: join with all four pads, exercise simultaneous controls, then test pause, continue and a stage change. The System Link implementation below is separate from couch play. Physical Xbox System Link and GPU acceleration are not validated by the original baseline.
-
-**Where to work:** `ports/xbox/main.c` contains Xbox input, presentation, audio delivery and first-run setup; `Makefile.xbox` selects the Xbox build; `console/` and `runtime/` contain the shared game/frontend. Fix shared systems, not individual scenes or characters. Use the hardware and emulator results separately.
-
 ## Build
 
-Install the [nxdk prerequisites](https://github.com/XboxDev/nxdk) (including
+Clone the Xbox branch, then install the [nxdk prerequisites](https://github.com/XboxDev/nxdk) (including
 Clang and LLD; Clang/LLD 19 was used for this test build). From the repository
 root, set up the dependencies and build:
 
 ```sh
+git clone --branch xbox-port https://github.com/GTTeancum/sunset-port-X.git
+cd sunset-port-X
 git submodule update --init tools/core lan
 # Set this to a separate nxdk checkout, not a directory inside this fork.
 export NXDK_DIR=/absolute/path/to/nxdk
@@ -72,10 +72,14 @@ firmware or disk image is supplied by this fork.
 
 ## Current validation
 
-The latest standalone Xbox build ran Arcade gameplay at about 59 FPS in xemu
-with no repeated audio buffer resets in the sampled run. A/B menu navigation,
-pause and dashboard reset were tested. Physical Xbox audio quality and reset
-are still awaiting confirmation. No claim of widescreen or all modes tested.
+Four xemu instances ran synchronized Stage 1 combat over System Link. The
+[lobby and combat screenshots](../../README.md#xbox-port-screenshots) are from
+that run. That check did not reach the first boss or Stage 2 over System Link.
+
+The combined Xbox test build was also checked in xemu at 64 MiB: Boss Rush
+opened Simon's arena from a fresh install using an embedded checkpoint, with no
+learned checkpoint on disk. The exact combined source is not on the published
+`xbox-port` branch. Emulator timing is not a physical Xbox performance result.
 
 To run the PCM stream check on a host (no ROM needed):
 
@@ -86,8 +90,8 @@ cc -O2 -Wall -Wextra -fsanitize=undefined ports/xbox/pcm-bridge-test.c -o /tmp/s
 
 ## System Link
 
-Open **System Link** from the Xbox main menu. Set a console name, then Host
-or Join. The host can start with two to four connected consoles. The lobby
+Open **System Link** from the Xbox main menu. Choose **Host** on one console
+and **Join** on the others. Confirm the console name if prompted. The host can start with two to four connected consoles. The lobby
 shows each responding player as READY and an unresponsive player as WAITING.
 No separate ready button is needed.
 Use the same game build on each Xbox and the same local Ethernet network
@@ -95,6 +99,6 @@ with IPv4 addresses (dashboard configuration or DHCP).
 
 System Link runs **standard Arcade co-op**, one rider on each console.
 Bounty Hunt (Boss Rush), Konami Code, and multiple riders on one console
-remain offline-only. Offline Start opens Pause as before. In a linked
+remain offline-only. Offline Start opens **PAUSED**. In a linked
 match no one can pause the shared simulation; Back leaves the match.
 The host's gameplay options apply to that match only.
