@@ -10,6 +10,8 @@ It runs as an Xbox executable, not through MAME. The dashboard title is **Sunset
 
 ## Xbox port screenshots
 
+![Box art](docs/screenshots/box_art.png)
+
 Captured from the original Xbox executable running in **xemu**. These are not PC-port screenshots or physical Xbox captures.
 
 | System Link lobby | Stage 1 co-op (host) | Stage 1 co-op (guest) |
